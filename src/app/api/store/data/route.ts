@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
-// Server-side in-memory cache for merchant storefronts across requests
-// Keyed by normalized phone or business name slug
 interface StoreData {
   businessName: string;
   phone: string;
   marketHub?: string;
-  address?: string;
-  catalog: any[];
   storefrontTheme?: string;
+  catalog: any[];
   updatedAt: string;
 }
 
+// Secondary short-lived fallback if Supabase is paused/offline
 const storeRegistry = new Map<string, StoreData>();
 
 function normalizeKey(str?: string | null): string {
@@ -20,8 +19,38 @@ function normalizeKey(str?: string | null): string {
   return str.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function sanitizeCatalog(rawCatalog: unknown): any[] {
+  if (!Array.isArray(rawCatalog)) return [];
+  // Cap catalog snapshot size to 100 items and strip giant inline base64 URIs so DB & edge cache stay fast
+  return rawCatalog.slice(0, 100).map((item: any) => {
+    const img = typeof item?.imageUrl === 'string' && !item.imageUrl.startsWith('data:') ? item.imageUrl : '';
+    const vid = typeof item?.videoUrl === 'string' && !item.videoUrl.startsWith('data:') ? item.videoUrl : '';
+    return {
+      id: String(item?.id || ''),
+      name: String(item?.name || 'Wholesale Stock').slice(0, 120),
+      category: String(item?.category || 'Wholesale Stock').slice(0, 60),
+      wholesalePrice: Number(item?.wholesalePrice || 0),
+      retailPrice: Number(item?.retailPrice || 0),
+      stockCount: Number(item?.stockCount ?? 1),
+      isAvailable: item?.isAvailable !== false,
+      imageUrl: img,
+      videoUrl: vid,
+      mediaType: vid ? 'video' : 'image',
+    };
+  });
+}
+
 export async function GET(request: NextRequest) {
   try {
+    const ip = getClientIp(request);
+    const rate = checkRateLimit(`store_get:${ip}`, 120, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many requests', catalog: [] },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const phone = searchParams.get('phone');
     const shop = searchParams.get('shop');
@@ -29,42 +58,66 @@ export async function GET(request: NextRequest) {
     const phoneKey = normalizeKey(phone);
     const shopKey = normalizeKey(shop);
 
-    let store = (phoneKey ? storeRegistry.get(phoneKey) : null) || (shopKey ? storeRegistry.get(shopKey) : null);
+    if (!phoneKey && !shopKey) {
+      return NextResponse.json({ success: false, message: 'No shop identifier provided', catalog: [] });
+    }
 
-    // If not in server memory cache, try fetching from Supabase if connected
-    if (!store && supabase && (phone || shop)) {
+    let store: StoreData | null = null;
+    const supabaseAdmin = getSupabaseAdmin();
+
+    // 1. Primary source: Shared Supabase storefronts table (scales across all serverless instances)
+    if (supabaseAdmin) {
       try {
-        const query = supabase.from('profiles').select('*');
-        if (phone) query.eq('phone', phone);
-        else if (shop) query.ilike('business_name', `%${shop}%`);
-        
-        const { data } = await query.limit(1).maybeSingle();
-        if (data && data.catalog_snapshot) {
+        const keys = [phoneKey, shopKey].filter(Boolean);
+        const { data } = await supabaseAdmin
+          .from('storefronts')
+          .select('*')
+          .in('store_key', keys)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (data) {
           store = {
             businessName: data.business_name || shop || '',
             phone: data.phone || phone || '',
             marketHub: data.market_hub,
+            storefrontTheme: data.storefront_theme || 'light',
             catalog: Array.isArray(data.catalog_snapshot) ? data.catalog_snapshot : [],
             updatedAt: data.updated_at || new Date().toISOString(),
           };
-          if (phoneKey) storeRegistry.set(phoneKey, store);
-          if (shopKey) storeRegistry.set(shopKey, store);
         }
       } catch (dbErr) {
-        // Supabase offline fallback
+        // Fallback cleanly if Supabase is paused
       }
     }
 
+    // 2. Fallback: Server memory cache (same instance)
+    if (!store) {
+      store =
+        (phoneKey ? storeRegistry.get(phoneKey) : null) ||
+        (shopKey ? storeRegistry.get(shopKey) : null) ||
+        null;
+    }
+
     if (store) {
-      return NextResponse.json({
-        success: true,
-        businessName: store.businessName,
-        phone: store.phone,
-        marketHub: store.marketHub,
-        catalog: store.catalog,
-        storefrontTheme: store.storefrontTheme || 'light',
-        updatedAt: store.updatedAt,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          businessName: store.businessName,
+          phone: store.phone,
+          marketHub: store.marketHub,
+          catalog: store.catalog,
+          storefrontTheme: store.storefrontTheme || 'light',
+          updatedAt: store.updatedAt,
+        },
+        {
+          headers: {
+            // Serve spikes of concurrent storefront visitors from Vercel Edge Cache
+            'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+          },
+        }
+      );
     }
 
     return NextResponse.json({
@@ -82,8 +135,17 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const ip = getClientIp(request);
+    const rate = checkRateLimit(`store_post:${ip}`, 20, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many storefront updates. Please wait a minute.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
     const body = await request.json();
-    const { businessName, phone, marketHub, address, catalog, storefrontTheme } = body;
+    const { businessName, phone, marketHub, catalog, storefrontTheme } = body;
 
     if (!businessName && !phone) {
       return NextResponse.json(
@@ -94,37 +156,43 @@ export async function POST(request: NextRequest) {
 
     const phoneKey = normalizeKey(phone);
     const shopKey = normalizeKey(businessName);
+    const cleanCatalog = sanitizeCatalog(catalog);
 
     const storeEntry: StoreData = {
-      businessName: businessName || 'Wholesale Store',
-      phone: phone || '',
-      marketHub: marketHub || 'Onitsha Main Market',
-      address: address || '',
-      catalog: Array.isArray(catalog) ? catalog : [],
-      storefrontTheme: storefrontTheme || 'light',
+      businessName: String(businessName || 'Wholesale Store').slice(0, 120),
+      phone: String(phone || '').slice(0, 30),
+      marketHub: String(marketHub || 'Onitsha Main Market').slice(0, 120),
+      catalog: cleanCatalog,
+      storefrontTheme: storefrontTheme === 'dark' || storefrontTheme === 'emerald_luxury' ? storefrontTheme : 'light',
       updatedAt: new Date().toISOString(),
     };
 
     if (phoneKey) storeRegistry.set(phoneKey, storeEntry);
     if (shopKey) storeRegistry.set(shopKey, storeEntry);
 
-    // Background push to Supabase if available
-    if (supabase && (phone || businessName)) {
-      try {
-        await supabase
-          .from('profiles')
-          .upsert(
+    const supabaseAdmin = getSupabaseAdmin();
+    let cloudPersisted = false;
+
+    if (supabaseAdmin) {
+      const keys = Array.from(new Set([phoneKey, shopKey].filter(Boolean)));
+      for (const key of keys) {
+        try {
+          const { error } = await supabaseAdmin.from('storefronts').upsert(
             {
-              phone: phone || '',
-              business_name: businessName || '',
-              market_hub: marketHub,
+              store_key: key,
+              business_name: storeEntry.businessName,
+              phone: storeEntry.phone,
+              market_hub: storeEntry.marketHub,
+              storefront_theme: storeEntry.storefrontTheme,
               catalog_snapshot: storeEntry.catalog,
-              updated_at: new Date().toISOString(),
+              updated_at: storeEntry.updatedAt,
             },
-            { onConflict: 'phone' }
+            { onConflict: 'store_key' }
           );
-      } catch (err) {
-        // Supabase offline fallback
+          if (!error) cloudPersisted = true;
+        } catch {
+          // Non-blocking fallback
+        }
       }
     }
 
@@ -132,6 +200,7 @@ export async function POST(request: NextRequest) {
       success: true,
       message: 'Storefront published successfully',
       itemCount: storeEntry.catalog.length,
+      cloudPersisted,
     });
   } catch (err: any) {
     return NextResponse.json(

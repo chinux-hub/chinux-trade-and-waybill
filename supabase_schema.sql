@@ -159,3 +159,54 @@ CREATE POLICY "Public can view product photos"
 CREATE POLICY "Authenticated users can upload photos" 
     ON storage.objects FOR INSERT 
     WITH CHECK (bucket_id = 'product-photos' AND auth.role() = 'authenticated');
+
+-- =========================================================================
+-- PRODUCTION UPDATES: Storefront Registry, Payments & Profile Extensions
+-- =========================================================================
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS email TEXT DEFAULT '';
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS storefront_theme TEXT DEFAULT 'light';
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS catalog_snapshot JSONB DEFAULT '[]'::jsonb;
+
+-- 6. Public Storefronts Registry (supports scaling across serverless instances)
+CREATE TABLE IF NOT EXISTS public.storefronts (
+    store_key TEXT PRIMARY KEY,
+    business_name TEXT NOT NULL DEFAULT '',
+    phone TEXT DEFAULT '',
+    market_hub TEXT DEFAULT 'Onitsha Main Market',
+    storefront_theme TEXT DEFAULT 'light',
+    catalog_snapshot JSONB DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_storefronts_phone ON public.storefronts(phone);
+CREATE INDEX IF NOT EXISTS idx_storefronts_business_name ON public.storefronts(business_name);
+
+ALTER TABLE public.storefronts ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public can read storefronts" ON public.storefronts;
+CREATE POLICY "Public can read storefronts"
+    ON public.storefronts FOR SELECT
+    USING (true);
+
+-- 7. Verified Paystack Payments (prevents replay / fake client unlocks)
+CREATE TABLE IF NOT EXISTS public.payments (
+    reference TEXT PRIMARY KEY,
+    user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    email TEXT DEFAULT '',
+    phone TEXT DEFAULT '',
+    business_name TEXT DEFAULT '',
+    plan_tier TEXT NOT NULL CHECK (plan_tier IN ('monthly', 'yearly')),
+    amount_ngn NUMERIC(15,2) NOT NULL,
+    currency TEXT DEFAULT 'NGN',
+    status TEXT NOT NULL DEFAULT 'success',
+    gateway TEXT NOT NULL DEFAULT 'paystack',
+    verified_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own payments" ON public.payments;
+CREATE POLICY "Users can view own payments"
+    ON public.payments FOR SELECT
+    USING (auth.uid() = user_id);

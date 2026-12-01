@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-
-const supabaseAdmin = supabaseUrl && serviceRoleKey ? createClient(supabaseUrl, serviceRoleKey) : null;
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`upload_img:${ip}`, 15, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Upload rate limit reached. Please wait a minute before uploading more images.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      );
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin) {
       return NextResponse.json({ error: 'Supabase storage is not configured' }, { status: 500 });
     }
@@ -17,7 +23,7 @@ export async function POST(req: NextRequest) {
     // Handle JSON payload with base64 data
     if (contentType.includes('application/json')) {
       const { base64, filename } = await req.json();
-      if (!base64) {
+      if (!base64 || typeof base64 !== 'string') {
         return NextResponse.json({ error: 'No image data provided' }, { status: 400 });
       }
 
@@ -32,15 +38,16 @@ export async function POST(req: NextRequest) {
         buffer = Buffer.from(base64, 'base64');
       }
 
-      // Security check: limit upload size to 10MB
       if (buffer.length > 10 * 1024 * 1024) {
         return NextResponse.json({ error: 'Image exceeds maximum size of 10MB' }, { status: 413 });
       }
 
-      // Security check: strictly allow safe image mime types
       const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
       if (!allowedMimes.includes(mimeType.toLowerCase())) {
-        return NextResponse.json({ error: 'Unsupported file type. Allowed: JPG, PNG, WEBP, GIF' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'Unsupported file type. Allowed: JPG, PNG, WEBP, GIF' },
+          { status: 400 }
+        );
       }
 
       const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
@@ -49,7 +56,7 @@ export async function POST(req: NextRequest) {
         .slice(0, 40);
       const cleanName = `prod_${cleanSafeFilename}_${Date.now()}.${ext}`;
 
-      const { data, error } = await supabaseAdmin.storage
+      const { error } = await supabaseAdmin.storage
         .from('product-photos')
         .upload(cleanName, buffer, {
           contentType: mimeType,
@@ -77,7 +84,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No file found in request' }, { status: 400 });
     }
 
-    // Security check: limit upload size to 10MB
     if (file.size > 10 * 1024 * 1024) {
       return NextResponse.json({ error: 'Image exceeds maximum size of 10MB' }, { status: 413 });
     }
@@ -85,14 +91,17 @@ export async function POST(req: NextRequest) {
     const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     const fileType = file.type || 'image/jpeg';
     if (!allowedMimes.includes(fileType.toLowerCase())) {
-      return NextResponse.json({ error: 'Unsupported file type. Allowed: JPG, PNG, WEBP, GIF' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Unsupported file type. Allowed: JPG, PNG, WEBP, GIF' },
+        { status: 400 }
+      );
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const ext = fileType.includes('png') ? 'png' : fileType.includes('webp') ? 'webp' : 'jpg';
     const cleanName = `prod_${Date.now()}_${Math.floor(Math.random() * 10000)}.${ext}`;
 
-    const { data, error } = await supabaseAdmin.storage
+    const { error } = await supabaseAdmin.storage
       .from('product-photos')
       .upload(cleanName, buffer, {
         contentType: file.type || 'image/jpeg',

@@ -67,8 +67,7 @@ const DEFAULT_POLICY: PlatformPolicy = {
   totalTradersRegistered: 0,
   totalPlatformTradeVolume: 0,
   appVersion: '1.2.0',
-  paystackPublicKey: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || 'pk_test_f5c0e02cd6de5ff61a1ee9cd19d873e36fe27a36',
-  paystackSecretKey: 'sk_test_c988094eafd996402d671c910324bc17717c5240',
+  paystackPublicKey: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || '',
 };
 
 // CLEAN DAY-1 STATE: Zero pre-inputted data
@@ -839,15 +838,22 @@ class StorageManager {
 
   isUserSubscribed(): boolean {
     const profile = this.getProfile();
-    return !!profile.isSubscribed;
+    if (!profile.isSubscribed) return false;
+    if (profile.subscriptionExpiryDate) {
+      const expiryMs = new Date(profile.subscriptionExpiryDate).getTime();
+      if (!Number.isNaN(expiryMs) && expiryMs < Date.now()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   checkCanPerformDailyAction(): { allowed: boolean; reason?: string; limitReached?: boolean } {
     const profile = this.getProfile();
     const policy = this.getPolicy();
 
-    // 1. If actively subscribed, always allowed
-    if (profile.isSubscribed) {
+    // 1. If actively subscribed and not expired, always allowed
+    if (this.isUserSubscribed()) {
       return { allowed: true };
     }
 
@@ -1261,11 +1267,18 @@ class StorageManager {
   // ADMIN POLICY
   // ==========================================
   getPolicy(): PlatformPolicy {
-    return this.getItem<PlatformPolicy>('policy', DEFAULT_POLICY);
+    const stored = this.getItem<PlatformPolicy>('policy', DEFAULT_POLICY);
+    const { paystackSecretKey: _ignored, ...safePolicy } = stored;
+    return {
+      ...DEFAULT_POLICY,
+      ...safePolicy,
+      paystackPublicKey: safePolicy.paystackPublicKey || process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || '',
+    };
   }
 
   savePolicy(policy: PlatformPolicy): void {
-    this.setItem('policy', policy);
+    const { paystackSecretKey: _ignored, ...safePolicy } = policy;
+    this.setItem('policy', safePolicy);
     this.emitUpdate();
   }
 

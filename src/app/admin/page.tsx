@@ -51,12 +51,16 @@ export default function SuperAdminPage() {
   const [isSaved, setIsSaved] = useState(false);
 
   useEffect(() => {
-    // Check for active admin session token
-    const token = sessionStorage.getItem('chinux_superadmin_session');
-    if (token === 'active_auth_token_chinux') {
-      setIsAuthenticated(true);
-      loadAdminData();
-    }
+    // Verify active HttpOnly admin session cookie with the server
+    fetch('/api/admin/auth')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.authenticated) {
+          setIsAuthenticated(true);
+          loadAdminData();
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const loadAdminData = () => {
@@ -66,46 +70,54 @@ export default function SuperAdminPage() {
     setRegistrationLogs(storage.getPlatformRegistrationLogs());
   };
 
-  const handleAuthenticate = (e: React.FormEvent) => {
+  const handleAuthenticate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLockedOut) return;
+    setAuthError('');
 
-    // Master Passkeys accepted: secure founder passkey 'chinux2026' or 'chinux-founder-2026'
-    const validKeys = ['chinux2026', 'chinux-founder-2026'];
-    if (validKeys.includes(passkeyInput.trim())) {
-      setIsAuthenticated(true);
-      setAuthError('');
-      sessionStorage.setItem('chinux_superadmin_session', 'active_auth_token_chinux');
-      loadAdminData();
-
-      // Log security event in audit trail
-      storage.addAuditLog({
-        id: 'sec-' + Date.now(),
-        timestamp: new Date().toISOString(),
-        actorName: 'Super-Admin (Founder)',
-        actorRole: 'oga',
-        actionType: 'SETTINGS_CHANGED',
-        description: 'Super-Admin Master Access authenticated via secure passkey.',
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passkey: passkeyInput.trim() }),
       });
-    } else {
-      const nextAttempts = failedAttempts + 1;
-      setFailedAttempts(nextAttempts);
-      if (nextAttempts >= 4) {
+
+      const data = await res.json();
+      if (res.ok && data?.authenticated) {
+        setIsAuthenticated(true);
+        setAuthError('');
+        loadAdminData();
+
+        storage.addAuditLog({
+          id: 'sec-' + Date.now(),
+          timestamp: new Date().toISOString(),
+          actorName: 'Super-Admin (Founder)',
+          actorRole: 'oga',
+          actionType: 'SETTINGS_CHANGED',
+          description: 'Super-Admin Master Access authenticated via server passkey.',
+        });
+      } else if (res.status === 429) {
         setIsLockedOut(true);
-        setAuthError('Too many failed attempts. Security lockout active for 60 seconds.');
+        setAuthError(data?.error || 'Too many failed attempts. Please wait 60 seconds.');
         setTimeout(() => {
           setIsLockedOut(false);
           setFailedAttempts(0);
           setAuthError('');
         }, 60000);
       } else {
-        setAuthError(`Invalid master passkey! ${4 - nextAttempts} attempt(s) remaining.`);
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        setAuthError(data?.error || 'Invalid master passkey.');
       }
+    } catch {
+      setAuthError('Network error verifying passkey. Please try again.');
     }
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('chinux_superadmin_session');
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin/auth', { method: 'DELETE' });
+    } catch {}
     setIsAuthenticated(false);
     setPasskeyInput('');
   };
@@ -457,17 +469,14 @@ export default function SuperAdminPage() {
 
               <div>
                 <label className="block font-semibold text-slate-300 mb-1">
-                  Paystack Secret Key (Server-side Webhook)
+                  Paystack Secret Key (Server-Side Only)
                 </label>
-                <input
-                  type="password"
-                  placeholder="sk_test_... or sk_live_..."
-                  value={policy.paystackSecretKey || ''}
-                  onChange={(e) => setPolicy({ ...policy, paystackSecretKey: e.target.value.trim() })}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono text-xs focus:border-emerald-500 outline-none"
-                />
+                <div className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-400 font-mono text-xs flex items-center justify-between">
+                  <span>Managed via PAYSTACK_SECRET_KEY env var</span>
+                  <Lock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                </div>
                 <span className="text-[10px] text-slate-400 mt-1 block">
-                  Used to verify signature on Paystack Webhook (<code>/api/webhook/paystack</code>).
+                  Set <code>PAYSTACK_SECRET_KEY</code> in Vercel Environment Variables to verify payments on <code>/api/payments/paystack/verify</code> and <code>/api/webhook/paystack</code>.
                 </span>
               </div>
             </div>

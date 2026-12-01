@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Sparkles, Check, Zap, Shield, Crown, Building2, CreditCard } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Sparkles, Check, Zap, Shield, Crown, Building2, CreditCard, AlertCircle } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { formatNaira } from '@/lib/formatters';
 
@@ -19,9 +19,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const [selectedTier, setSelectedTier] = useState<'monthly' | 'yearly'>('monthly');
   const [isSuccess, setIsSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   const policy = storage.getPolicy() || {};
   const profile = storage.getProfile() || {};
@@ -31,95 +30,150 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const yearlyPrice = policy.proPlanYearlyPrice || 35000;
   const currentUser = storage.getCurrentUser();
 
-  const handleSubscribe = () => {
-    setPayError(null);
-    const amount = selectedTier === 'monthly' ? monthlyPrice : yearlyPrice;
-    const email = currentUser?.email || 'trader@chinux.ng';
-    const paystackKey = policy.paystackPublicKey || process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+  useEffect(() => {
+    if (!isOpen || isSubscribed) return;
+    const params = new URLSearchParams();
+    if (currentUser?.id && !currentUser.id.startsWith('local-')) params.set('userId', currentUser.id);
+    if (currentUser?.email) params.set('email', currentUser.email);
+    if (profile?.phone) params.set('phone', profile.phone);
+    if (!params.toString()) return;
 
-    // If Paystack Public Key is configured, load official Paystack Inline Popup
-    if (paystackKey && typeof window !== 'undefined') {
-      setIsProcessing(true);
-
-      const triggerPaystackPopup = () => {
-        // @ts-ignore
-        if (window.PaystackPop) {
-          // @ts-ignore
-          const handler = window.PaystackPop.setup({
-            key: paystackKey,
-            email: email,
-            amount: amount * 100, // Paystack requires amount in Kobo
-            currency: 'NGN',
-            ref: 'CHX-' + Date.now() + '-' + Math.floor(Math.random() * 100000),
-            metadata: {
-              custom_fields: [
-                {
-                  display_name: 'Business Name',
-                  variable_name: 'business_name',
-                  value: profile.businessName || currentUser?.businessName || 'Chinux Trader',
-                },
-                {
-                  display_name: 'Plan Tier',
-                  variable_name: 'plan_tier',
-                  value: selectedTier,
-                },
-              ],
-            },
-            callback: (response: { reference: string }) => {
-              setIsProcessing(false);
-              storage.activateSubscription(selectedTier, response.reference);
-              setIsSuccess(true);
-              setTimeout(() => {
-                setIsSuccess(false);
-                onClose();
-              }, 2500);
-            },
-            onClose: () => {
-              setIsProcessing(false);
-            },
-          });
-          handler.openIframe();
-        } else {
-          // Fallback if script blocked
-          setIsProcessing(false);
-          storage.activateSubscription(selectedTier, 'CHX-LOCAL-' + Date.now());
+    fetch(`/api/payments/status?${params.toString()}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.active) {
+          const tier = data.tier === 'yearly' ? 'yearly' : 'monthly';
+          storage.activateSubscription(tier, 'VERIFIED-SERVER-SYNC');
           setIsSuccess(true);
-          setTimeout(() => {
-            setIsSuccess(false);
-            onClose();
-          }, 2000);
         }
-      };
+      })
+      .catch(() => {});
+  }, [isOpen, isSubscribed, currentUser?.id, currentUser?.email, profile?.phone]);
 
-      // Dynamically load Paystack Inline JS if not yet loaded
-      // @ts-ignore
-      if (!window.PaystackPop) {
-        const script = document.createElement('script');
-        script.src = 'https://js.paystack.co/v1/inline.js';
-        script.async = true;
-        script.onload = () => triggerPaystackPopup();
-        script.onerror = () => {
-          setIsProcessing(false);
-          // If offline/blocked, fallback gracefully to instant local activation
-          storage.activateSubscription(selectedTier, 'CHX-OFFLINE-' + Date.now());
-          setIsSuccess(true);
-          setTimeout(() => {
-            setIsSuccess(false);
-            onClose();
-          }, 2000);
-        };
-        document.body.appendChild(script);
-      } else {
-        triggerPaystackPopup();
+  if (!isOpen) return null;
+
+  const verifyPaystackPayment = async (reference: string) => {
+    setIsVerifying(true);
+    setPayError(null);
+    try {
+      const res = await fetch('/api/payments/paystack/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reference,
+          tier: selectedTier,
+          email: currentUser?.email || 'trader@chinux.ng',
+          phone: profile?.phone || '',
+          userId: currentUser?.id && !currentUser.id.startsWith('local-') ? currentUser.id : undefined,
+          businessName: profile?.businessName || currentUser?.businessName || '',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data?.verified) {
+        setPayError(
+          data?.error ||
+            'Could not confirm your Paystack payment. If you were debited, please wait 1 minute or contact support with reference: ' +
+              reference
+        );
+        setIsProcessing(false);
+        setIsVerifying(false);
+        return;
       }
-    } else {
-      // Direct activation when no public key is yet entered in admin
-      storage.activateSubscription(selectedTier, 'CHX-DEMO-' + Date.now());
+
+      storage.activateSubscription(selectedTier, reference);
+      setIsProcessing(false);
+      setIsVerifying(false);
       setIsSuccess(true);
       setTimeout(() => {
         setIsSuccess(false);
         onClose();
-      }, 2000);
+      }, 2500);
+    } catch (err: any) {
+      setPayError('Network error while verifying payment with server. Please check your connection and try again.');
+      setIsProcessing(false);
+      setIsVerifying(false);
+    }
+  };
+
+  const handleSubscribe = () => {
+    setPayError(null);
+    const amount = selectedTier === 'monthly' ? monthlyPrice : yearlyPrice;
+    const email = currentUser?.email || 'trader@chinux.ng';
+    const paystackKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || policy.paystackPublicKey;
+
+    if (!paystackKey || typeof window === 'undefined') {
+      setPayError(
+        'Online payment checkout is not yet configured. Please contact Chinux support or configure Paystack API keys.'
+      );
+      return;
+    }
+
+    setIsProcessing(true);
+
+    const triggerPaystackPopup = () => {
+      // @ts-ignore
+      if (window.PaystackPop) {
+        // @ts-ignore
+        const handler = window.PaystackPop.setup({
+          key: paystackKey,
+          email: email,
+          amount: amount * 100, // Paystack requires amount in Kobo
+          currency: 'NGN',
+          ref: 'CHX-' + Date.now() + '-' + Math.floor(Math.random() * 100000),
+          metadata: {
+            custom_fields: [
+              {
+                display_name: 'Business Name',
+                variable_name: 'business_name',
+                value: profile.businessName || currentUser?.businessName || 'Chinux Trader',
+              },
+              {
+                display_name: 'Plan Tier',
+                variable_name: 'plan_tier',
+                value: selectedTier,
+              },
+              {
+                display_name: 'Phone',
+                variable_name: 'phone',
+                value: profile.phone || '',
+              },
+              {
+                display_name: 'User ID',
+                variable_name: 'user_id',
+                value: currentUser?.id || '',
+              },
+            ],
+          },
+          callback: (response: { reference: string }) => {
+            verifyPaystackPayment(response.reference);
+          },
+          onClose: () => {
+            setIsProcessing(false);
+            setPayError('Payment window closed before checkout was completed.');
+          },
+        });
+        handler.openIframe();
+      } else {
+        setIsProcessing(false);
+        setPayError('Could not initialize Paystack checkout. Please disable ad blockers or refresh the page.');
+      }
+    };
+
+    // Dynamically load Paystack Inline JS if not yet loaded
+    // @ts-ignore
+    if (!window.PaystackPop) {
+      const script = document.createElement('script');
+      script.src = 'https://js.paystack.co/v1/inline.js';
+      script.async = true;
+      script.onload = () => triggerPaystackPopup();
+      script.onerror = () => {
+        setIsProcessing(false);
+        setPayError('Unable to reach Paystack servers. Please check your internet connection to upgrade.');
+      };
+      document.body.appendChild(script);
+    } else {
+      triggerPaystackPopup();
     }
   };
 
@@ -256,13 +310,26 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               </ul>
             </div>
 
+            {/* Payment Verification Error */}
+            {payError && (
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded-2xl font-semibold flex items-start gap-2 text-[11px]">
+                <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" />
+                <span>{payError}</span>
+              </div>
+            )}
+
             {/* Subscribe Action Button */}
             <button
               onClick={handleSubscribe}
-              disabled={isProcessing}
+              disabled={isProcessing || isVerifying}
               className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all hover:scale-[1.01] disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {isProcessing ? (
+              {isVerifying ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>Confirming Paystack Transaction...</span>
+                </>
+              ) : isProcessing ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   <span>Connecting to Paystack Secure Checkout...</span>

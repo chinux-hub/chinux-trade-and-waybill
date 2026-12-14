@@ -8,11 +8,19 @@ import { User, MarketHub } from '@/types';
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
+  defaultMode?: 'login' | 'signup';
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultMode = 'login' }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(storage.getCurrentUser());
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup'>(defaultMode);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setMode(defaultMode);
+      setCurrentUser(storage.getCurrentUser());
+    }
+  }, [isOpen, defaultMode]);
 
   // Form states
   const [name, setName] = useState('');

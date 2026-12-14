@@ -2,7 +2,7 @@
   "name": "Chinux TradeBill",
   "short_name": "TradeBill",
   "description": "Digital Waybills, Wholesale Stock Broadcast, Ugwo Debt Collection, Cargo Tracking & Daily Sales Logbook for Nigerian Traders",
-  "start_url": "/",
+  "start_url": "/?installed=1",
   "display": "standalone",
   "background_color": "#090d16",
   "theme_color": "#059669",

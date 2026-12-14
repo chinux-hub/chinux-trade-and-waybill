@@ -1,11 +1,42 @@
 import { getSupabaseAdmin } from './supabaseAdmin';
 
-export type PlanTier = 'monthly' | 'yearly';
+export type PlanTier = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 export function getExpectedPlanAmountNgn(tier: PlanTier): number {
+  const daily = Number(process.env.PRO_DAILY_PRICE_NGN || 200);
+  const weekly = Number(process.env.PRO_WEEKLY_PRICE_NGN || 1000);
   const monthly = Number(process.env.PRO_MONTHLY_PRICE_NGN || 3500);
   const yearly = Number(process.env.PRO_YEARLY_PRICE_NGN || 35000);
-  return tier === 'yearly' ? yearly : monthly;
+  switch (tier) {
+    case 'daily':
+      return daily;
+    case 'weekly':
+      return weekly;
+    case 'yearly':
+      return yearly;
+    default:
+      return monthly;
+  }
+}
+
+export function getPlanDurationDays(tier: PlanTier): number {
+  switch (tier) {
+    case 'daily':
+      return 1;
+    case 'weekly':
+      return 7;
+    case 'yearly':
+      return 365;
+    default:
+      return 30;
+  }
+}
+
+export function normalizePlanTier(raw?: string | null): PlanTier {
+  if (raw === 'daily' || raw === 'weekly' || raw === 'monthly' || raw === 'yearly') {
+    return raw;
+  }
+  return 'monthly';
 }
 
 export interface VerifiedPaymentRecord {
@@ -22,7 +53,7 @@ export interface VerifiedPaymentRecord {
 export async function recordVerifiedSubscription(
   payment: VerifiedPaymentRecord
 ): Promise<{ persisted: boolean; alreadyProcessed: boolean; expiresAt: string; error?: string }> {
-  const durationDays = payment.tier === 'yearly' ? 365 : 30;
+  const durationDays = getPlanDurationDays(payment.tier);
   const expiresAt = new Date(Date.now() + durationDays * 86400000).toISOString();
 
   const supabaseAdmin = getSupabaseAdmin();
@@ -39,7 +70,6 @@ export async function recordVerifiedSubscription(
       .maybeSingle();
 
     if (existingPayment) {
-      // Prevent reusing someone else's verified reference for a different account
       const sameUser =
         (payment.userId && existingPayment.user_id && payment.userId === existingPayment.user_id) ||
         (payment.email && existingPayment.email && payment.email.toLowerCase() === existingPayment.email.toLowerCase());

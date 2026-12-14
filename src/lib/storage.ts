@@ -51,14 +51,18 @@ const DEFAULT_PROFILE: TraderProfile = {
     autoUgwoReminders: true,
     dailyStatusReminder: true,
     dailyStatusReminderTime: '08:30',
+    statusAlarmTimes: ['08:30'],
+    statusAlarmSoundEnabled: true,
   },
-  storefrontTheme: 'dark',
+  storefrontTheme: 'light',
 };
 
 const DEFAULT_POLICY: PlatformPolicy = {
   freeTrialDays: 30,
   postTrialDailyLimit: 3,
   freeWaybillLimit: 15,
+  proPlanDailyPrice: 200,
+  proPlanWeeklyPrice: 1000,
   proPlanMonthlyPrice: 3500,
   proPlanYearlyPrice: 35000,
   monetizationActive: true,
@@ -599,6 +603,8 @@ class StorageManager {
         autoUgwoReminders: true,
         dailyStatusReminder: true,
         dailyStatusReminderTime: '08:30',
+        statusAlarmTimes: ['08:30'],
+        statusAlarmSoundEnabled: true,
       };
     } else {
       if (prof.messagingSettings.dailyStatusReminder === undefined) {
@@ -607,9 +613,15 @@ class StorageManager {
       if (!prof.messagingSettings.dailyStatusReminderTime) {
         prof.messagingSettings.dailyStatusReminderTime = '08:30';
       }
+      if (!Array.isArray(prof.messagingSettings.statusAlarmTimes) || prof.messagingSettings.statusAlarmTimes.length === 0) {
+        prof.messagingSettings.statusAlarmTimes = [prof.messagingSettings.dailyStatusReminderTime || '08:30'];
+      }
+      if (prof.messagingSettings.statusAlarmSoundEnabled === undefined) {
+        prof.messagingSettings.statusAlarmSoundEnabled = true;
+      }
     }
     if (!prof.storefrontTheme) {
-      prof.storefrontTheme = 'dark';
+      prof.storefrontTheme = 'light';
     }
     return prof;
   }
@@ -890,16 +902,24 @@ class StorageManager {
     this.saveProfile(profile);
   }
 
-  activateSubscription(tier: 'monthly' | 'yearly', reference?: string): void {
+  activateSubscription(tier: 'daily' | 'weekly' | 'monthly' | 'yearly', reference?: string): void {
     const profile = this.getProfile();
     profile.isSubscribed = true;
     profile.subscriptionTier = tier;
-    const durationDays = tier === 'monthly' ? 30 : 365;
+    const durationDays =
+      tier === 'daily' ? 1 : tier === 'weekly' ? 7 : tier === 'yearly' ? 365 : 30;
     profile.subscriptionExpiryDate = new Date(Date.now() + durationDays * 86400000).toISOString();
     this.saveProfile(profile);
 
     const currentUser = this.getCurrentUser();
     const actorName = currentUser?.name || profile.businessName || 'Oga Merchant';
+
+    const planLabels: Record<'daily' | 'weekly' | 'monthly' | 'yearly', string> = {
+      daily: 'Daily Pro Pass (₦200)',
+      weekly: 'Weekly Pro Pass (₦1,000)',
+      monthly: 'Monthly Pro (₦3,500)',
+      yearly: 'Yearly Pro (₦35,000)',
+    };
 
     this.addAuditLog({
       id: 'audit-' + Date.now(),
@@ -907,7 +927,7 @@ class StorageManager {
       actorName,
       actorRole: 'oga',
       actionType: 'SETTINGS_CHANGED',
-      description: `Activated ${tier === 'monthly' ? 'Monthly Pro (₦3,500)' : 'Yearly Pro (₦35,000)'} subscription via Paystack${reference ? ` (Ref: ${reference})` : ''}.`,
+      description: `Activated ${planLabels[tier]} subscription via Paystack${reference ? ` (Ref: ${reference})` : ''}.`,
     });
 
     this.emitUpdate();

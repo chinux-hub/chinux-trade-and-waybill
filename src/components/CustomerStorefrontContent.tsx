@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -28,11 +28,24 @@ import {
   Share2,
   Store,
   LayoutGrid,
+  QrCode,
+  X,
+  Heart,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { CatalogProduct, TraderProfile, Waybill, StorefrontTheme, StorefrontViewMode } from '@/types';
 import { formatNaira } from '@/lib/formatters';
 import { createWhatsAppLink } from '@/lib/whatsapp';
+import { StorefrontQrCard } from '@/components/StorefrontQrCard';
+
+function getOrCreateVisitorCookie(): string {
+  if (typeof document === 'undefined') return 'anon';
+  const match = document.cookie.match(/(?:^|;\s*)chinux_visitor_id=([^;]+)/);
+  if (match && match[1]) return decodeURIComponent(match[1]);
+  const newId = 'vis_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  document.cookie = `chinux_visitor_id=${encodeURIComponent(newId)}; path=/; max-age=2592000; SameSite=Lax`;
+  return newId;
+}
 
 export default function CustomerStorefrontContent() {
   const [isMounted, setIsMounted] = useState(false);
@@ -55,10 +68,20 @@ export default function CustomerStorefrontContent() {
   const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
   const [copiedStorefront, setCopiedStorefront] = useState(false);
   const [origin, setOrigin] = useState('https://chinux.ng');
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [apiBrandLogo, setApiBrandLogo] = useState<string>('');
+  const visitorIdRef = useRef<string>('anon');
+  const dwellStartRef = useRef<number>(Date.now());
+  const activeEngagedRef = useRef<{ id: string; name: string; category: string }>({
+    id: highlightProductId || 'storefront_overview',
+    name: paramTitle || 'Storefront Overview',
+    category: paramCat || 'General',
+  });
 
   // Dynamic Merchant Details from URL or Storage
   const activeBusinessName = paramShop || profile?.businessName || 'Verified Wholesale Importer';
   const activePhone = paramPhone || profile?.phone || '';
+  const activeBrandLogo = apiBrandLogo || profile?.brandLogoUrl || '';
 
   // Waybill Tracker State for Customers
   const [trackingCode, setTrackingCode] = useState('');
@@ -120,6 +143,9 @@ export default function CustomerStorefrontContent() {
             if (data.storefrontTheme) {
               setThemeOverride(data.storefrontTheme as StorefrontTheme);
             }
+            if (data.brandLogoUrl) {
+              setApiBrandLogo(data.brandLogoUrl);
+            }
           }
         })
         .catch((err) => console.log('Store fetch notice:', err));
@@ -145,10 +171,97 @@ export default function CustomerStorefrontContent() {
 
   const activeTheme: StorefrontTheme = themeOverride || profile?.storefrontTheme || 'light';
 
-  // Synchronize document root theme class so light theme (cream) is not overridden by global dark class
+  const sendStoreEvent = (
+    eventType: 'view' | 'click' | 'whatsapp_order' | 'dwell',
+    item: { id: string; name: string; category: string },
+    durationSeconds: number = 0,
+    useBeacon: boolean = false
+  ) => {
+    const storePhone = paramPhone || profile?.phone || '';
+    const storeName = paramShop || profile?.businessName || '';
+    if (!storePhone && !storeName) return;
+
+    const payload = JSON.stringify({
+      phone: storePhone,
+      shop: storeName,
+      visitorId: visitorIdRef.current,
+      productId: item.id,
+      productName: item.name,
+      category: item.category || 'Wholesale Stock',
+      eventType,
+      durationSeconds,
+    });
+
+    if (useBeacon && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      const blob = new Blob([payload], { type: 'application/json' });
+      navigator.sendBeacon('/api/analytics/track', blob);
+      return;
+    }
+
+    fetch('/api/analytics/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+      keepalive: true,
+    }).catch(() => {});
+  };
+
+  // Cookie visitor tracking & dwell-time accumulator
   useEffect(() => {
     if (!isMounted) return;
-    if (activeTheme === 'light') {
+    visitorIdRef.current = getOrCreateVisitorCookie();
+    dwellStartRef.current = Date.now();
+
+    if (highlightProductId || paramTitle) {
+      activeEngagedRef.current = {
+        id: highlightProductId || paramTitle || 'featured',
+        name: paramTitle || highlightProductId || 'Featured Item',
+        category: paramCat || 'Wholesale Stock',
+      };
+    }
+
+    sendStoreEvent('view', activeEngagedRef.current, 0);
+
+    const flushDwell = (useBeacon: boolean) => {
+      const elapsedSec = Math.round((Date.now() - dwellStartRef.current) / 1000);
+      if (elapsedSec >= 2) {
+        sendStoreEvent('dwell', activeEngagedRef.current, elapsedSec, useBeacon);
+        dwellStartRef.current = Date.now();
+      }
+    };
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        flushDwell(false);
+      }
+    }, 20000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushDwell(true);
+      } else {
+        dwellStartRef.current = Date.now();
+      }
+    };
+
+    const handlePageHide = () => flushDwell(true);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      flushDwell(true);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMounted]);
+
+  // Synchronize document root theme class so light/pink themes are not overridden by global dark class
+  useEffect(() => {
+    if (!isMounted) return;
+    if (activeTheme === 'light' || activeTheme === 'pink') {
       document.documentElement.classList.remove('dark');
       document.documentElement.classList.add('light');
     } else {
@@ -162,8 +275,9 @@ export default function CustomerStorefrontContent() {
   }, [activeTheme, isMounted]);
 
   const handleToggleTheme = () => {
-    const nextTheme: StorefrontTheme =
-      activeTheme === 'dark' ? 'light' : activeTheme === 'light' ? 'emerald_luxury' : 'dark';
+    const order: StorefrontTheme[] = ['light', 'pink', 'emerald_luxury', 'dark'];
+    const idx = order.indexOf(activeTheme);
+    const nextTheme = order[(idx + 1) % order.length];
     setThemeOverride(nextTheme);
     try {
       localStorage.setItem('chinux_storefront_theme_override', nextTheme);
@@ -173,6 +287,20 @@ export default function CustomerStorefrontContent() {
         storage.saveProfile(prof);
       }
     } catch (e) {}
+  };
+
+  const handleInspectProduct = (prod: CatalogProduct) => {
+    const elapsedSec = Math.round((Date.now() - dwellStartRef.current) / 1000);
+    if (elapsedSec >= 2) {
+      sendStoreEvent('dwell', activeEngagedRef.current, elapsedSec, false);
+    }
+    dwellStartRef.current = Date.now();
+    activeEngagedRef.current = {
+      id: prod.id,
+      name: prod.name,
+      category: prod.category || 'Wholesale Stock',
+    };
+    sendStoreEvent('click', activeEngagedRef.current, 0, false);
   };
 
   const handleSetViewMode = (mode: StorefrontViewMode) => {
@@ -245,6 +373,13 @@ export default function CustomerStorefrontContent() {
   });
 
   const handleOrderViaWhatsApp = (prod: CatalogProduct) => {
+    handleInspectProduct(prod);
+    sendStoreEvent(
+      'whatsapp_order',
+      { id: prod.id, name: prod.name, category: prod.category || 'Wholesale Stock' },
+      0,
+      false
+    );
     const productParams = new URLSearchParams();
     productParams.set('product', prod.id);
     productParams.set('title', prod.name || '');
@@ -308,39 +443,53 @@ export default function CustomerStorefrontContent() {
 
   // Dynamic Theme Class Configurations
   const isLight = activeTheme === 'light';
+  const isPink = activeTheme === 'pink';
   const isEmerald = activeTheme === 'emerald_luxury';
+  const isBrightSurface = isLight || isPink;
 
   const themeClasses = {
-    wrapper: isLight
+    wrapper: isPink
+      ? 'bg-[#FFF1F5] text-slate-900'
+      : isLight
       ? 'bg-[#F8F4EC] text-slate-900'
       : isEmerald
       ? 'bg-[#051c14] text-white'
       : 'bg-slate-950 text-slate-100',
-    card: isLight
+    card: isPink
+      ? 'bg-white border-pink-200 shadow-sm'
+      : isLight
       ? 'bg-white border-[#E8E1D5] shadow-sm'
       : isEmerald
       ? 'bg-[#0a2f22] border-emerald-800/80 shadow-md'
       : 'bg-slate-900 border-slate-800 shadow-sm',
-    innerCard: isLight
+    innerCard: isPink
+      ? 'bg-pink-50/70 border-pink-200'
+      : isLight
       ? 'bg-[#FAF7F0] border-[#E8E1D5]'
       : isEmerald
       ? 'bg-[#06241a] border-emerald-900'
       : 'bg-slate-950/70 border-slate-800',
-    input: isLight
+    input: isPink
+      ? 'bg-white border-pink-200 text-slate-900 placeholder-pink-300 focus:ring-pink-500'
+      : isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:ring-emerald-500'
       : isEmerald
       ? 'bg-[#06241a] border-emerald-800 text-white placeholder-emerald-300/40 focus:ring-emerald-400'
       : 'bg-slate-950 border-slate-800 text-white placeholder-slate-500 focus:ring-emerald-500',
-    subText: isLight
+    subText: isPink
+      ? 'text-rose-700/80'
+      : isLight
       ? 'text-slate-600'
       : isEmerald
       ? 'text-emerald-300/80'
       : 'text-slate-400',
-    titleText: isLight
+    titleText: isBrightSurface
       ? 'text-slate-900'
       : 'text-white',
-    categoryActive: 'bg-emerald-600 text-white shadow-sm',
-    categoryInactive: isLight
+    categoryActive: isPink ? 'bg-pink-600 text-white shadow-sm' : 'bg-emerald-600 text-white shadow-sm',
+    categoryInactive: isPink
+      ? 'bg-white border-pink-200 text-rose-800 hover:border-pink-500'
+      : isLight
       ? 'bg-white border-[#E8E1D5] text-slate-700 hover:border-emerald-500'
       : isEmerald
       ? 'bg-[#0a2f22] border-emerald-800/60 text-emerald-200 hover:border-emerald-500'
@@ -362,14 +511,14 @@ export default function CustomerStorefrontContent() {
     <div className={`min-h-screen transition-colors duration-200 ${themeClasses.wrapper}`}>
       <div className="space-y-6 animate-fadeIn pb-24 max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6">
         {/* Top Header Bar */}
-        <div className={`flex items-center justify-between pb-3 border-b ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
+        <div className={`flex items-center justify-between pb-3 border-b ${isPink ? 'border-pink-200' : isLight ? 'border-slate-200' : 'border-slate-800'}`}>
           <Link href="/" className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl overflow-hidden bg-white border border-emerald-500/20 shadow-sm">
-              <img src="/chinux-logo.png" alt="Chinux" className="w-full h-full object-cover" />
+              <img src={activeBrandLogo || '/chinux-logo.png'} alt={activeBusinessName} className="w-full h-full object-cover" />
             </div>
             <div>
               <span className={`font-black text-sm tracking-tight ${themeClasses.titleText}`}>
-                CHIN<span className="text-emerald-500">UX</span>
+                CHIN<span className={isPink ? 'text-pink-600' : 'text-emerald-500'}>UX</span>
               </span>
               <span className={`text-[10px] font-medium block -mt-0.5 ${themeClasses.subText}`}>
                 Wholesale Storefront
@@ -383,7 +532,9 @@ export default function CustomerStorefrontContent() {
               type="button"
               onClick={handleToggleTheme}
               className={`p-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-                isLight
+                isPink
+                  ? 'bg-white border-pink-200 text-pink-700 hover:bg-pink-50'
+                  : isLight
                   ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                   : isEmerald
                   ? 'bg-[#0a2f22] border-emerald-800 text-emerald-300'
@@ -391,7 +542,12 @@ export default function CustomerStorefrontContent() {
               }`}
               title={`Switch Theme (Current: ${activeTheme})`}
             >
-              {isLight ? (
+              {isPink ? (
+                <>
+                  <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
+                  <span className="text-[11px] hidden sm:inline">Pink</span>
+                </>
+              ) : isLight ? (
                 <>
                   <Sun className="w-3.5 h-3.5 text-amber-500" />
                   <span className="text-[11px] hidden sm:inline">Light</span>
@@ -409,10 +565,24 @@ export default function CustomerStorefrontContent() {
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              className={`p-1.5 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
+                isBrightSurface
+                  ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
+              }`}
+              title="View & Download Storefront QR Code"
+            >
+              <QrCode className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="hidden sm:inline">QR Code</span>
+            </button>
+
             <Link
               href="/dashboard"
               className={`text-[11px] font-bold flex items-center gap-1 transition-colors px-2.5 py-1.5 rounded-xl border ${
-                isLight
+                isBrightSurface
                   ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
               }`}
@@ -510,12 +680,18 @@ export default function CustomerStorefrontContent() {
         <div className={`p-5 sm:p-6 rounded-3xl border ${themeClasses.card} space-y-4`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl shrink-0 ${
-                isLight
+              <div className={`w-14 h-14 rounded-2xl overflow-hidden flex items-center justify-center font-black text-xl shrink-0 ${
+                isPink
+                  ? 'bg-pink-100 border border-pink-300 text-pink-700'
+                  : isLight
                   ? 'bg-emerald-100 border border-emerald-200 text-emerald-800'
                   : 'bg-emerald-950/60 border border-emerald-800 text-emerald-300'
               }`}>
-                {activeBusinessName.charAt(0) || 'C'}
+                {activeBrandLogo ? (
+                  <img src={activeBrandLogo} alt={activeBusinessName} className="w-full h-full object-cover" />
+                ) : (
+                  activeBusinessName.charAt(0) || 'C'
+                )}
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -750,7 +926,8 @@ export default function CustomerStorefrontContent() {
             {filteredProducts.map((prod) => (
               <div
                 key={prod.id}
-                className={`rounded-2xl border overflow-hidden transition-all flex flex-col justify-between ${themeClasses.card} ${
+                onClick={() => handleInspectProduct(prod)}
+                className={`rounded-2xl border overflow-hidden transition-all flex flex-col justify-between cursor-pointer ${themeClasses.card} ${
                   prod.id === highlightProductId ? 'border-2 border-emerald-500 ring-2 ring-emerald-500/30' : ''
                 }`}
               >
@@ -1078,6 +1255,32 @@ export default function CustomerStorefrontContent() {
           </div>
         </div>
       </div>
+
+      {/* Storefront QR Code Modal */}
+      {showQrModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fadeIn">
+          <div className="w-full max-w-md bg-white dark:bg-navy-900 rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-black text-sm text-slate-900 dark:text-white">
+                {activeBusinessName} QR Code
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-black dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <StorefrontQrCard
+              storefrontUrl={storefrontUrl}
+              businessName={activeBusinessName}
+              brandLogoUrl={activeBrandLogo}
+              compact
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -167,6 +167,7 @@ CREATE POLICY "Authenticated users can upload photos"
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS email TEXT DEFAULT '';
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS storefront_theme TEXT DEFAULT 'light';
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS catalog_snapshot JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS brand_logo_url TEXT DEFAULT '';
 
 -- 6. Public Storefronts Registry (supports scaling across serverless instances)
 CREATE TABLE IF NOT EXISTS public.storefronts (
@@ -175,9 +176,12 @@ CREATE TABLE IF NOT EXISTS public.storefronts (
     phone TEXT DEFAULT '',
     market_hub TEXT DEFAULT 'Onitsha Main Market',
     storefront_theme TEXT DEFAULT 'light',
+    brand_logo_url TEXT DEFAULT '',
     catalog_snapshot JSONB DEFAULT '[]'::jsonb,
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.storefronts ADD COLUMN IF NOT EXISTS brand_logo_url TEXT DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_storefronts_phone ON public.storefronts(phone);
 CREATE INDEX IF NOT EXISTS idx_storefronts_business_name ON public.storefronts(business_name);
@@ -196,7 +200,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
     email TEXT DEFAULT '',
     phone TEXT DEFAULT '',
     business_name TEXT DEFAULT '',
-    plan_tier TEXT NOT NULL CHECK (plan_tier IN ('monthly', 'yearly')),
+    plan_tier TEXT NOT NULL CHECK (plan_tier IN ('daily', 'weekly', 'monthly', 'yearly')),
     amount_ngn NUMERIC(15,2) NOT NULL,
     currency TEXT DEFAULT 'NGN',
     status TEXT NOT NULL DEFAULT 'success',
@@ -204,9 +208,33 @@ CREATE TABLE IF NOT EXISTS public.payments (
     verified_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Update existing payments table constraint to allow daily & weekly plans
+ALTER TABLE public.payments DROP CONSTRAINT IF EXISTS payments_plan_tier_check;
+ALTER TABLE public.payments ADD CONSTRAINT payments_plan_tier_check CHECK (plan_tier IN ('daily', 'weekly', 'monthly', 'yearly'));
+
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view own payments" ON public.payments;
 CREATE POLICY "Users can view own payments"
     ON public.payments FOR SELECT
     USING (auth.uid() = user_id);
+
+-- 8. Storefront Customer Intelligence & Dwell-Time Engagement Events
+CREATE TABLE IF NOT EXISTS public.storefront_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    store_key TEXT NOT NULL,
+    business_name TEXT DEFAULT '',
+    visitor_id TEXT NOT NULL,
+    product_id TEXT DEFAULT '',
+    product_name TEXT DEFAULT '',
+    category TEXT DEFAULT 'General',
+    event_type TEXT NOT NULL CHECK (event_type IN ('view', 'click', 'whatsapp_order', 'dwell')),
+    duration_seconds INT DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_storefront_events_store_key ON public.storefront_events(store_key);
+CREATE INDEX IF NOT EXISTS idx_storefront_events_category ON public.storefront_events(category);
+CREATE INDEX IF NOT EXISTS idx_storefront_events_created_at ON public.storefront_events(created_at DESC);
+
+ALTER TABLE public.storefront_events ENABLE ROW LEVEL SECURITY;

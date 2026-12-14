@@ -24,6 +24,7 @@ import {
   ArrowRight,
   ShoppingBag,
   Trophy,
+  Activity,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { Role, TraderProfile, User as UserType } from '@/types';
@@ -281,6 +282,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span>Share to Buyers</span>
                   </button>
                 </div>
+                <Link
+                  href="/intelligence"
+                  onClick={() => setIsDrawerOpen(false)}
+                  className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[11px] font-extrabold flex items-center justify-between shadow-sm hover:opacity-95 transition-opacity"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>Customer Intelligence (Pro)</span>
+                  </span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
               </div>
 
               {/* 3. Oga vs Nwaboyi Sovereignty Status */}

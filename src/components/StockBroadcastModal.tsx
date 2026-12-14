@@ -36,6 +36,7 @@ import {
 import { CatalogProduct, TraderProfile } from '@/types';
 import { storage } from '@/lib/storage';
 import { formatNaira } from '@/lib/formatters';
+import { StorefrontQrCard } from '@/components/StorefrontQrCard';
 import { createSmsLink } from '@/lib/whatsapp';
 
 export type FlyerTheme = 'emerald' | 'royal_blue' | 'crimson_gold' | 'modern_gold' | 'clean_white';
@@ -373,6 +374,8 @@ ${itemsList}
             businessName: prof.businessName,
             phone: prof.phone,
             marketHub: prof.marketLocation,
+            storefrontTheme: prof.storefrontTheme,
+            brandLogoUrl: prof.brandLogoUrl || '',
             catalog: allProds,
           }),
         }).catch((err) => console.log('Storefront cloud publish notice:', err));
@@ -2101,6 +2104,14 @@ Shop: ${profile.businessName}
                     {copiedIndex === 999 ? 'Copied!' : 'Copy'}
                   </button>
                 </div>
+
+                {/* Scannable QR Code for the Storefront Final Slide */}
+                <StorefrontQrCard
+                  storefrontUrl={storefrontUrl}
+                  businessName={profile.businessName}
+                  brandLogoUrl={profile.brandLogoUrl}
+                  compact
+                />
               </div>
             </div>
           )}

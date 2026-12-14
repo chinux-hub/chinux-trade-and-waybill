@@ -16,7 +16,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   onClose,
   reason,
 }) => {
-  const [selectedTier, setSelectedTier] = useState<'monthly' | 'yearly'>('monthly');
+  const [selectedTier, setSelectedTier] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('weekly');
   const [isSuccess, setIsSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -26,9 +26,18 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   const profile = storage.getProfile() || {};
   const trialDaysLeft = storage.getTrialDaysRemaining() || 0;
   const isSubscribed = storage.isUserSubscribed();
+  const dailyPrice = policy.proPlanDailyPrice || 200;
+  const weeklyPrice = policy.proPlanWeeklyPrice || 1000;
   const monthlyPrice = policy.proPlanMonthlyPrice || 3500;
   const yearlyPrice = policy.proPlanYearlyPrice || 35000;
   const currentUser = storage.getCurrentUser();
+
+  const planPrices: Record<'daily' | 'weekly' | 'monthly' | 'yearly', number> = {
+    daily: dailyPrice,
+    weekly: weeklyPrice,
+    monthly: monthlyPrice,
+    yearly: yearlyPrice,
+  };
 
   useEffect(() => {
     if (!isOpen || isSubscribed) return;
@@ -42,7 +51,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
       .then((res) => res.json())
       .then((data) => {
         if (data?.active) {
-          const tier = data.tier === 'yearly' ? 'yearly' : 'monthly';
+          const t = data.tier;
+          const tier = t === 'daily' || t === 'weekly' || t === 'yearly' ? t : 'monthly';
           storage.activateSubscription(tier, 'VERIFIED-SERVER-SYNC');
           setIsSuccess(true);
         }
@@ -98,7 +108,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
 
   const handleSubscribe = () => {
     setPayError(null);
-    const amount = selectedTier === 'monthly' ? monthlyPrice : yearlyPrice;
+    const amount = planPrices[selectedTier];
     const email = currentUser?.email || 'trader@chinux.ng';
     const paystackKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || policy.paystackPublicKey;
 
@@ -223,62 +233,46 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Plan Selector */}
-            <div className="grid grid-cols-2 gap-3">
-              {/* Monthly Plan */}
-              <div
-                onClick={() => setSelectedTier('monthly')}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-1 ${
-                  selectedTier === 'monthly'
-                    ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950'
-                }`}
-              >
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-slate-900 dark:text-white">Monthly Plan</span>
-                  <input
-                    type="radio"
-                    checked={selectedTier === 'monthly'}
-                    onChange={() => setSelectedTier('monthly')}
-                    className="accent-emerald-600"
-                  />
+            {/* Plan Selector (Daily ₦200, Weekly ₦1,000, Monthly ₦3,500, Yearly ₦35,000) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  { id: 'daily', name: 'Daily Pass', price: dailyPrice, unit: '/ day', sub: '24-hour market pass' },
+                  { id: 'weekly', name: 'Weekly Pass', price: weeklyPrice, unit: '/ week', sub: '7 days full access', badge: 'Popular' },
+                  { id: 'monthly', name: 'Monthly Plan', price: monthlyPrice, unit: '/ month', sub: '30 days unlimited' },
+                  { id: 'yearly', name: 'Yearly Plan', price: yearlyPrice, unit: '/ year', sub: '2 months free', badge: 'Best Value' },
+                ] as const
+              ).map((plan) => (
+                <div
+                  key={plan.id}
+                  onClick={() => setSelectedTier(plan.id)}
+                  className={`p-3.5 rounded-2xl border cursor-pointer transition-all space-y-1 relative overflow-hidden ${
+                    selectedTier === plan.id
+                      ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 shadow-sm ring-1 ring-emerald-500/40'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950'
+                  }`}
+                >
+                  {'badge' in plan && plan.badge && (
+                    <span className="absolute top-0 right-0 bg-amber-500 text-slate-900 text-[8px] font-black uppercase px-2 py-0.5 rounded-bl-lg">
+                      {plan.badge}
+                    </span>
+                  )}
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-slate-900 dark:text-white">{plan.name}</span>
+                    <input
+                      type="radio"
+                      checked={selectedTier === plan.id}
+                      onChange={() => setSelectedTier(plan.id)}
+                      className="accent-emerald-600"
+                    />
+                  </div>
+                  <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
+                    {formatNaira(plan.price)}
+                    <span className="text-[10px] text-slate-400 font-normal"> {plan.unit}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 block">{plan.sub}</span>
                 </div>
-                <div className="text-lg font-black text-slate-900 dark:text-white">
-                  {formatNaira(monthlyPrice)}
-                  <span className="text-[10px] text-slate-400 font-normal"> / month</span>
-                </div>
-                <span className="text-[10px] text-slate-500 block">Billed monthly via Paystack</span>
-              </div>
-
-              {/* Yearly Plan (Best Value) */}
-              <div
-                onClick={() => setSelectedTier('yearly')}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-1 relative overflow-hidden ${
-                  selectedTier === 'yearly'
-                    ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950'
-                }`}
-              >
-                <span className="absolute top-0 right-0 bg-amber-500 text-slate-900 text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg">
-                  Save ₦7,000
-                </span>
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-slate-900 dark:text-white">Yearly Plan</span>
-                  <input
-                    type="radio"
-                    checked={selectedTier === 'yearly'}
-                    onChange={() => setSelectedTier('yearly')}
-                    className="accent-emerald-600"
-                  />
-                </div>
-                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
-                  {formatNaira(yearlyPrice)}
-                  <span className="text-[10px] text-slate-400 font-normal"> / year</span>
-                </div>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">
-                  2 Months Free Included
-                </span>
-              </div>
+              ))}
             </div>
 
             {/* Features List */}
@@ -287,6 +281,10 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 Everything Included in Chinux Pro:
               </span>
               <ul className="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                <li className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                  <span><strong>Customer Intelligence & Dwell-Time Graphs</strong> (see what buyers view longest)</span>
+                </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
                   <span><strong>Unlimited Interstate Digital Waybills</strong> & 4-digit pickup PINs</span>
@@ -301,11 +299,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Multi-Apprentice Access</strong> with masked cost and profit privacy</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Direct Bank Reconciliation</strong> with Moniepoint, Zenith & GTBank</span>
+                  <span><strong>Multi-Apprentice Access</strong> & Direct Bank Reconciliation</span>
                 </li>
               </ul>
             </div>
@@ -338,7 +332,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 <>
                   <Sparkles className="w-4 h-4" />
                   <span>
-                    Go Premium • {formatNaira(selectedTier === 'monthly' ? monthlyPrice : yearlyPrice)}
+                    Go Premium • {formatNaira(planPrices[selectedTier])}
                   </span>
                 </>
               )}

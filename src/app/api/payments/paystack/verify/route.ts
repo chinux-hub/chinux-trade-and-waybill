@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import {
   getExpectedPlanAmountNgn,
+  normalizePlanTier,
   PlanTier,
   recordVerifiedSubscription,
 } from '@/lib/subscriptionServer';
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const reference = typeof body?.reference === 'string' ? body.reference.trim() : '';
-    const tier: PlanTier = body?.tier === 'yearly' ? 'yearly' : 'monthly';
+    const tier: PlanTier = normalizePlanTier(body?.tier);
     const email = typeof body?.email === 'string' ? body.email.trim() : '';
     const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
     const userId = typeof body?.userId === 'string' ? body.userId.trim() : undefined;

@@ -22,6 +22,8 @@ import {
   Boxes,
   BadgeCheck,
   LogIn,
+  Download,
+  X,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { User } from '@/types';
@@ -31,16 +33,59 @@ export default function WelcomePage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [isInstalledSuccess, setIsInstalledSuccess] = useState(false);
 
   useEffect(() => {
     setCurrentUser(storage.getCurrentUser());
 
+    if (typeof window !== 'undefined' && (window as any).deferredPrompt) {
+      setDeferredPrompt((window as any).deferredPrompt);
+    }
+
+    const handleBeforeInstall = (e: any) => {
+      e.preventDefault();
+      (window as any).deferredPrompt = e;
+      setDeferredPrompt(e);
+    };
+    const handlePwaReady = () => {
+      if ((window as any).deferredPrompt) {
+        setDeferredPrompt((window as any).deferredPrompt);
+      }
+    };
     const handleUpdate = () => {
       setCurrentUser(storage.getCurrentUser());
     };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('chinux_pwa_ready', handlePwaReady);
     window.addEventListener('chinux_data_updated', handleUpdate);
-    return () => window.removeEventListener('chinux_data_updated', handleUpdate);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('chinux_pwa_ready', handlePwaReady);
+      window.removeEventListener('chinux_data_updated', handleUpdate);
+    };
   }, []);
+
+  const handleDownloadApp = async () => {
+    const promptEvent = deferredPrompt || (typeof window !== 'undefined' && (window as any).deferredPrompt);
+    if (promptEvent) {
+      try {
+        promptEvent.prompt();
+        const { outcome } = await promptEvent.userChoice;
+        if (outcome === 'accepted') {
+          setIsInstalledSuccess(true);
+        }
+        setDeferredPrompt(null);
+        if (typeof window !== 'undefined') (window as any).deferredPrompt = null;
+      } catch {
+        setShowInstallGuide(true);
+      }
+    } else {
+      setShowInstallGuide(true);
+    }
+  };
 
   const handleLaunchApp = () => {
     if (storage.getCurrentUser()) {
@@ -439,10 +484,84 @@ export default function WelcomePage() {
             </Link>
           </div>
         </div>
+
+        {/* Dedicated Download / Install App Card at the Bottom of Landing Page */}
+        <div
+          id="download-app"
+          className="p-6 rounded-3xl bg-slate-900 border border-emerald-500/40 text-white flex flex-col sm:flex-row items-center justify-between gap-4 text-left shadow-xl"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0">
+              <Smartphone className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-black text-sm sm:text-base">
+                Download Chinux TradeBill App (Android, iPhone & PC)
+              </h3>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Install on your phone for offline waybills, scheduled WhatsApp status alarms, and instant 1-tap access without opening a browser.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleDownloadApp}
+            className="w-full sm:w-auto px-5 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>{isInstalledSuccess ? 'App Installed!' : 'Download / Install App'}</span>
+          </button>
+        </div>
+
         <p className="text-[11px] text-slate-500">
           Chinux TradeBill • Anambra & Lagos Interstate Wholesale Operating System
         </p>
       </footer>
+
+      {/* Manual Install Instructions Modal (iOS / Fallback Browsers) */}
+      {showInstallGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fadeIn">
+          <div className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-800 p-6 text-white space-y-4 shadow-2xl text-left">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-black text-sm">
+                <Download className="w-4 h-4 text-emerald-400" />
+                <span>Install Chinux TradeBill</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                <strong className="text-emerald-400 block mb-0.5">Android (Chrome / Edge):</strong>
+                Tap the <strong>⋮ Menu</strong> button at the top-right of your browser and choose <strong>&quot;Install app&quot;</strong> or <strong>&quot;Add to Home screen&quot;</strong>.
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                <strong className="text-emerald-400 block mb-0.5">iPhone / iPad (Safari):</strong>
+                Tap the <strong>Share (↑)</strong> icon at the bottom of Safari and tap <strong>&quot;Add to Home Screen&quot;</strong>.
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                <strong className="text-emerald-400 block mb-0.5">Desktop (Chrome / Edge):</strong>
+                Click the <strong>Install icon (⊕)</strong> on the right side of the browser address bar.
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Auth Modal for 1-Click Sign In / Register */}
       <AuthModal

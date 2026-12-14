@@ -1,0 +1,186 @@
+export interface StorefrontEventInput {
+  storeKey: string;
+  businessName: string;
+  visitorId: string;
+  productId: string;
+  productName: string;
+  category: string;
+  eventType: 'view' | 'click' | 'whatsapp_order' | 'dwell';
+  durationSeconds: number;
+  createdAt: string;
+}
+
+// Secondary in-memory store if Supabase is paused or table not yet created
+export const memoryStorefrontEvents: StorefrontEventInput[] = [];
+
+export function normalizeStoreKey(str?: string | null): string {
+  if (!str) return '';
+  return str.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+export function pushMemoryEvent(evt: StorefrontEventInput): void {
+  memoryStorefrontEvents.push(evt);
+  if (memoryStorefrontEvents.length > 5000) {
+    memoryStorefrontEvents.splice(0, memoryStorefrontEvents.length - 5000);
+  }
+}
+
+export interface ProductEngagementRow {
+  productId: string;
+  productName: string;
+  category: string;
+  views: number;
+  clicks: number;
+  whatsappOrders: number;
+  totalDwellSeconds: number;
+  avgDwellSeconds: number;
+  uniqueVisitors: number;
+  engagementScore: number;
+}
+
+export interface CategoryAttentionRow {
+  category: string;
+  views: number;
+  clicks: number;
+  whatsappOrders: number;
+  totalDwellSeconds: number;
+  attentionScore: number;
+}
+
+export interface DailyEngagementPoint {
+  date: string;
+  label: string;
+  interactions: number;
+  dwellMinutes: number;
+}
+
+export function aggregateMerchantEvents(events: StorefrontEventInput[]) {
+  const productMap = new Map<
+    string,
+    {
+      productId: string;
+      productName: string;
+      category: string;
+      views: number;
+      clicks: number;
+      whatsappOrders: number;
+      totalDwellSeconds: number;
+      visitors: Set<string>;
+    }
+  >();
+
+  const categoryMap = new Map<
+    string,
+    { category: string; views: number; clicks: number; whatsappOrders: number; totalDwellSeconds: number }
+  >();
+
+  const uniqueAllVisitors = new Set<string>();
+
+  for (const e of events) {
+    if (e.visitorId) uniqueAllVisitors.add(e.visitorId);
+
+    const catKey = e.category || 'Wholesale Stock';
+    const catAcc = categoryMap.get(catKey) || {
+      category: catKey,
+      views: 0,
+      clicks: 0,
+      whatsappOrders: 0,
+      totalDwellSeconds: 0,
+    };
+
+    if (e.eventType === 'view') catAcc.views += 1;
+    if (e.eventType === 'click') catAcc.clicks += 1;
+    if (e.eventType === 'whatsapp_order') catAcc.whatsappOrders += 1;
+    if (e.eventType === 'dwell') catAcc.totalDwellSeconds += Math.max(0, e.durationSeconds || 0);
+    categoryMap.set(catKey, catAcc);
+
+    const prodKey = e.productId || e.productName;
+    if (!prodKey) continue;
+
+    const prodAcc = productMap.get(prodKey) || {
+      productId: e.productId || prodKey,
+      productName: e.productName || 'Wholesale Item',
+      category: catKey,
+      views: 0,
+      clicks: 0,
+      whatsappOrders: 0,
+      totalDwellSeconds: 0,
+      visitors: new Set<string>(),
+    };
+
+    if (e.visitorId) prodAcc.visitors.add(e.visitorId);
+    if (e.eventType === 'view') prodAcc.views += 1;
+    if (e.eventType === 'click') prodAcc.clicks += 1;
+    if (e.eventType === 'whatsapp_order') prodAcc.whatsappOrders += 1;
+    if (e.eventType === 'dwell') prodAcc.totalDwellSeconds += Math.max(0, e.durationSeconds || 0);
+    productMap.set(prodKey, prodAcc);
+  }
+
+  const products: ProductEngagementRow[] = Array.from(productMap.values())
+    .map((p) => {
+      const visitorCount = Math.max(p.visitors.size, p.views > 0 ? 1 : 0);
+      const engagementScore =
+        p.views * 1 + p.clicks * 3 + p.whatsappOrders * 8 + Math.round(p.totalDwellSeconds / 5);
+      return {
+        productId: p.productId,
+        productName: p.productName,
+        category: p.category,
+        views: p.views,
+        clicks: p.clicks,
+        whatsappOrders: p.whatsappOrders,
+        totalDwellSeconds: p.totalDwellSeconds,
+        avgDwellSeconds: visitorCount > 0 ? Math.round(p.totalDwellSeconds / visitorCount) : 0,
+        uniqueVisitors: p.visitors.size,
+        engagementScore,
+      };
+    })
+    .sort((a, b) => b.engagementScore - a.engagementScore);
+
+  const categories: CategoryAttentionRow[] = Array.from(categoryMap.values())
+    .map((c) => ({
+      ...c,
+      attentionScore:
+        c.views * 1 + c.clicks * 3 + c.whatsappOrders * 8 + Math.round(c.totalDwellSeconds / 5),
+    }))
+    .sort((a, b) => b.attentionScore - a.attentionScore);
+
+  // Build 7-day trend
+  const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dailyTrend: DailyEngagementPoint[] = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    const dateStr = d.toISOString().split('T')[0];
+    const label = i === 6 ? 'Today' : daysOfWeek[d.getDay()];
+
+    const dayEvents = events.filter((e) => (e.createdAt || '').startsWith(dateStr));
+    const interactions = dayEvents.filter((e) => e.eventType !== 'dwell').length;
+    const dwellSec = dayEvents
+      .filter((e) => e.eventType === 'dwell')
+      .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+
+    return {
+      date: dateStr,
+      label,
+      interactions,
+      dwellMinutes: Number((dwellSec / 60).toFixed(1)),
+    };
+  });
+
+  const totalDwellSeconds = events
+    .filter((e) => e.eventType === 'dwell')
+    .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+
+  return {
+    summary: {
+      totalVisitors: uniqueAllVisitors.size,
+      totalInteractions: events.filter((e) => e.eventType !== 'dwell').length,
+      totalWhatsappOrders: events.filter((e) => e.eventType === 'whatsapp_order').length,
+      totalDwellSeconds,
+      avgSessionSeconds:
+        uniqueAllVisitors.size > 0 ? Math.round(totalDwellSeconds / uniqueAllVisitors.size) : 0,
+    },
+    products,
+    categories,
+    dailyTrend,
+  };
+}

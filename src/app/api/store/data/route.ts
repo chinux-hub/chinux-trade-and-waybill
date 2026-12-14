@@ -7,6 +7,7 @@ interface StoreData {
   phone: string;
   marketHub?: string;
   storefrontTheme?: string;
+  brandLogoUrl?: string;
   catalog: any[];
   updatedAt: string;
 }
@@ -83,6 +84,7 @@ export async function GET(request: NextRequest) {
             phone: data.phone || phone || '',
             marketHub: data.market_hub,
             storefrontTheme: data.storefront_theme || 'light',
+            brandLogoUrl: data.brand_logo_url || '',
             catalog: Array.isArray(data.catalog_snapshot) ? data.catalog_snapshot : [],
             updatedAt: data.updated_at || new Date().toISOString(),
           };
@@ -109,6 +111,7 @@ export async function GET(request: NextRequest) {
           marketHub: store.marketHub,
           catalog: store.catalog,
           storefrontTheme: store.storefrontTheme || 'light',
+          brandLogoUrl: store.brandLogoUrl || '',
           updatedAt: store.updatedAt,
         },
         {
@@ -145,7 +148,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { businessName, phone, marketHub, catalog, storefrontTheme } = body;
+    const { businessName, phone, marketHub, catalog, storefrontTheme, brandLogoUrl } = body;
 
     if (!businessName && !phone) {
       return NextResponse.json(
@@ -157,13 +160,20 @@ export async function POST(request: NextRequest) {
     const phoneKey = normalizeKey(phone);
     const shopKey = normalizeKey(businessName);
     const cleanCatalog = sanitizeCatalog(catalog);
+    const safeLogo =
+      typeof brandLogoUrl === 'string' &&
+      (brandLogoUrl.startsWith('http') || (brandLogoUrl.startsWith('data:image/') && brandLogoUrl.length <= 200_000))
+        ? brandLogoUrl
+        : '';
 
+    const allowedThemes = ['dark', 'light', 'emerald_luxury', 'pink'];
     const storeEntry: StoreData = {
       businessName: String(businessName || 'Wholesale Store').slice(0, 120),
       phone: String(phone || '').slice(0, 30),
       marketHub: String(marketHub || 'Onitsha Main Market').slice(0, 120),
       catalog: cleanCatalog,
-      storefrontTheme: storefrontTheme === 'dark' || storefrontTheme === 'emerald_luxury' ? storefrontTheme : 'light',
+      storefrontTheme: allowedThemes.includes(storefrontTheme) ? storefrontTheme : 'light',
+      brandLogoUrl: safeLogo,
       updatedAt: new Date().toISOString(),
     };
 
@@ -184,6 +194,7 @@ export async function POST(request: NextRequest) {
               phone: storeEntry.phone,
               market_hub: storeEntry.marketHub,
               storefront_theme: storeEntry.storefrontTheme,
+              brand_logo_url: storeEntry.brandLogoUrl,
               catalog_snapshot: storeEntry.catalog,
               updated_at: storeEntry.updatedAt,
             },

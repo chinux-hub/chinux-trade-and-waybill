@@ -48,7 +48,7 @@ export interface BankTransaction {
 
 export type MessagingMode = 'auto' | 'manual';
 export type MessagingChannel = 'both' | 'whatsapp' | 'sms';
-export type StorefrontTheme = 'dark' | 'light' | 'emerald_luxury';
+export type StorefrontTheme = 'dark' | 'light' | 'emerald_luxury' | 'pink';
 export type StorefrontViewMode = 'grid' | 'list' | 'card';
 
 export interface AutoMessagingSettings {
@@ -59,6 +59,8 @@ export interface AutoMessagingSettings {
   autoUgwoReminders: boolean; // default: true
   dailyStatusReminder?: boolean; // default: true (morning reminder to post stock on status)
   dailyStatusReminderTime?: string; // e.g. "08:30"
+  statusAlarmTimes?: string[]; // multiple custom alarm times e.g. ["08:30", "14:00"]
+  statusAlarmSoundEnabled?: boolean; // ring like an alarm at specified times
   smsSenderName?: string;
 }
 
@@ -66,6 +68,7 @@ export interface TraderProfile {
   businessName: string;
   ownerName?: string;
   tagline: string;
+  brandLogoUrl?: string;
   phone: string;
   marketLocation: string; // e.g. "Zone B, Main Market, Onitsha" or "Boutique Line, Trade Fair Complex, Lagos"
   marketHub: MarketHub;
@@ -78,7 +81,7 @@ export interface TraderProfile {
   connectedBank?: ConnectedBank;
   trialStartDate: string;
   isSubscribed: boolean;
-  subscriptionTier: 'trial' | 'monthly' | 'yearly' | 'expired';
+  subscriptionTier: 'trial' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'expired';
   subscriptionExpiryDate?: string;
   dailyUsageCount: number;
   lastUsageDate: string;
@@ -203,6 +206,8 @@ export interface PlatformPolicy {
   freeTrialDays: number;
   postTrialDailyLimit: number;
   freeWaybillLimit: number;
+  proPlanDailyPrice?: number;
+  proPlanWeeklyPrice?: number;
   proPlanMonthlyPrice: number;
   proPlanYearlyPrice: number;
   monetizationActive: boolean;

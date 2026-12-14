@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import {
   getExpectedPlanAmountNgn,
+  normalizePlanTier,
   PlanTier,
   recordVerifiedSubscription,
 } from '@/lib/subscriptionServer';
@@ -52,10 +53,15 @@ export async function POST(req: NextRequest) {
       const phoneField = customFields.find((f) => f.variable_name === 'phone')?.value;
       const userIdField = customFields.find((f) => f.variable_name === 'user_id')?.value;
 
-      const tier: PlanTier =
-        tierField === 'yearly' || amountNgn >= getExpectedPlanAmountNgn('yearly')
-          ? 'yearly'
-          : 'monthly';
+      const tier: PlanTier = tierField
+        ? normalizePlanTier(tierField)
+        : amountNgn >= getExpectedPlanAmountNgn('yearly')
+        ? 'yearly'
+        : amountNgn >= getExpectedPlanAmountNgn('monthly')
+        ? 'monthly'
+        : amountNgn >= getExpectedPlanAmountNgn('weekly')
+        ? 'weekly'
+        : 'daily';
 
       const expectedMin = getExpectedPlanAmountNgn(tier);
       if (currency !== 'NGN' || amountNgn < expectedMin || !reference) {

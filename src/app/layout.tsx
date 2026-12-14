@@ -15,6 +15,7 @@ import { BankConnectModal } from '@/components/BankConnectModal';
 import { DataExportModal } from '@/components/DataExportModal';
 import { SubscriptionModal } from '@/components/SubscriptionModal';
 import { UpdatePromptBanner } from '@/components/UpdatePromptBanner';
+import { StatusAlarmManager } from '@/components/StatusAlarmManager';
 import { AuthGuard } from '@/components/AuthGuard';
 import { usePathname } from 'next/navigation';
 
@@ -238,6 +239,7 @@ export default function RootLayout({
             <BankConnectModal isOpen={isBankOpen} onClose={() => setIsBankOpen(false)} />
             <DataExportModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />
             <SubscriptionModal isOpen={isSubscriptionOpen} onClose={() => setIsSubscriptionOpen(false)} />
+            <StatusAlarmManager />
           </>
         )}
       </body>

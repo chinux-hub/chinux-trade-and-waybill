@@ -1,39 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
-
-const COOKIE_NAME = 'chinux_admin_session';
-
-function getSigningSecret(): string {
-  return process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSKEY || process.env.PAYSTACK_SECRET_KEY || '';
-}
-
-function signToken(payload: string, secret: string): string {
-  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
-  return `${payload}.${sig}`;
-}
-
-function verifyToken(token: string, secret: string): boolean {
-  const parts = token.split('.');
-  if (parts.length !== 2) return false;
-  const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
-  const sigBuf = Buffer.from(sig, 'utf8');
-  const expBuf = Buffer.from(expectedSig, 'utf8');
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return false;
-  }
-  const expMs = Number(payload);
-  return Number.isFinite(expMs) && expMs > Date.now();
-}
+import {
+  ADMIN_COOKIE_NAME,
+  getAdminSigningSecret,
+  isAdminRequestAuthenticated,
+  signAdminToken,
+} from '@/lib/adminSession';
 
 export async function GET(req: NextRequest) {
-  const secret = getSigningSecret();
-  const token = req.cookies.get(COOKIE_NAME)?.value;
-  if (!secret || !token) {
-    return NextResponse.json({ authenticated: false });
-  }
-  return NextResponse.json({ authenticated: verifyToken(token, secret) });
+  return NextResponse.json({ authenticated: isAdminRequestAuthenticated(req) });
 }
 
 export async function POST(req: NextRequest) {
@@ -74,12 +50,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const secret = getSigningSecret();
+    const secret = getAdminSigningSecret();
     const expiresAt = String(Date.now() + 12 * 60 * 60 * 1000); // 12h session
-    const signed = signToken(expiresAt, secret);
+    const signed = signAdminToken(expiresAt, secret);
 
     const res = NextResponse.json({ authenticated: true });
-    res.cookies.set(COOKIE_NAME, signed, {
+    res.cookies.set(ADMIN_COOKIE_NAME, signed, {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
@@ -94,6 +70,6 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE() {
   const res = NextResponse.json({ authenticated: false });
-  res.cookies.set(COOKIE_NAME, '', { path: '/', maxAge: 0 });
+  res.cookies.set(ADMIN_COOKIE_NAME, '', { path: '/', maxAge: 0 });
   return res;
 }

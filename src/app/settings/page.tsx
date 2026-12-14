@@ -2,14 +2,18 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Settings, ShieldCheck, ShieldAlert, Building2, CreditCard, Save, ArrowLeft, CheckCircle2, UserPlus, Share2, Copy, Smartphone, Sparkles, MessageSquare, Send, Bell, Palette, ShoppingBag, Sun, Moon } from 'lucide-react';
+import { Settings, ShieldCheck, ShieldAlert, Building2, CreditCard, Save, ArrowLeft, CheckCircle2, UserPlus, Share2, Copy, Smartphone, Sparkles, MessageSquare, Send, Bell, Palette, ShoppingBag, Sun, Moon, Heart, Upload, Plus, Trash2, Volume2, BellRing } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { TraderProfile, OgaPermissions, AutoMessagingSettings } from '@/types';
+import { StorefrontQrCard } from '@/components/StorefrontQrCard';
+import { playTradeBillAlarmTone, showTradeBillStatusNotification } from '@/components/StatusAlarmManager';
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
   const [isSaved, setIsSaved] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [newAlarmTime, setNewAlarmTime] = useState('14:00');
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
 
   useEffect(() => {
     setProfile(storage.getProfile());
@@ -37,6 +41,8 @@ export default function SettingsPage() {
     autoUgwoReminders: true,
     dailyStatusReminder: true,
     dailyStatusReminderTime: '08:30',
+    statusAlarmTimes: ['08:30'],
+    statusAlarmSoundEnabled: true,
   };
 
   const handleUpdateMessaging = <K extends keyof AutoMessagingSettings>(key: K, value: AutoMessagingSettings[K]) => {
@@ -51,10 +57,63 @@ export default function SettingsPage() {
           autoUgwoReminders: true,
           dailyStatusReminder: true,
           dailyStatusReminderTime: '08:30',
+          statusAlarmTimes: ['08:30'],
+          statusAlarmSoundEnabled: true,
         }),
         [key]: value,
       },
     }));
+  };
+
+  const handleAddAlarmTime = () => {
+    if (!newAlarmTime) return;
+    const existing = messagingSettings.statusAlarmTimes || [messagingSettings.dailyStatusReminderTime || '08:30'];
+    if (existing.includes(newAlarmTime)) return;
+    const updated = [...existing, newAlarmTime].sort();
+    handleUpdateMessaging('statusAlarmTimes', updated);
+  };
+
+  const handleRemoveAlarmTime = (timeToRemove: string) => {
+    const existing = messagingSettings.statusAlarmTimes || [];
+    const updated = existing.filter((t) => t !== timeToRemove);
+    handleUpdateMessaging('statusAlarmTimes', updated.length > 0 ? updated : ['08:30']);
+  };
+
+  const handleTestAlarm = async () => {
+    playTradeBillAlarmTone();
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+      await showTradeBillStatusNotification(profile.businessName);
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/upload-image', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (res.ok && data?.publicUrl) {
+        setProfile((prev) => ({ ...prev, brandLogoUrl: data.publicUrl }));
+        setIsUploadingLogo(false);
+        return;
+      }
+    } catch {}
+
+    // Fallback to compact local DataURL
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProfile((prev) => ({ ...prev, brandLogoUrl: reader.result as string }));
+      }
+      setIsUploadingLogo(false);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -68,7 +127,7 @@ export default function SettingsPage() {
       } catch (e) {}
     }
 
-    // Publish updated profile and theme to cloud registry
+    // Publish updated profile, brand logo and theme to cloud registry
     fetch('/api/store/data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -77,6 +136,7 @@ export default function SettingsPage() {
         phone: profile.phone,
         marketHub: profile.marketLocation,
         storefrontTheme: profile.storefrontTheme,
+        brandLogoUrl: profile.brandLogoUrl || '',
         catalog: storage.getCatalog(),
       }),
     }).catch(() => {});
@@ -561,35 +621,106 @@ export default function SettingsPage() {
               />
             </div>
 
-            {/* Daily WhatsApp Status Reminder (Morning reminder to advertise on status) */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-850/40">
-              <div className="pr-4">
-                <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs flex items-center gap-1.5">
-                  <span>🌅 Daily WhatsApp Status Morning Reminder</span>
-                  <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 font-black uppercase">
-                    Default ON
+            {/* TradeBill Status Posting Reminder & Scheduled Alarm */}
+            <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-850/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="pr-4">
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs flex items-center gap-1.5">
+                    <BellRing className="w-4 h-4 text-purple-600" />
+                    <span>TradeBill Status Posting Reminder & Alarm</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 font-black uppercase">
+                      Toggle Anytime
+                    </span>
                   </span>
-                </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Reminds you every morning on the dashboard to select your available stock and upload price flyers to WhatsApp Status. You can toggle this off anytime.
-                </span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Receive messages and scheduled ring alarms from TradeBill reminding you to post your products on WhatsApp Status.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={messagingSettings.dailyStatusReminder ?? true}
+                  onChange={(e) => handleUpdateMessaging('dailyStatusReminder', e.target.checked)}
+                  className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={messagingSettings.dailyStatusReminder ?? true}
-                onChange={(e) => handleUpdateMessaging('dailyStatusReminder', e.target.checked)}
-                className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
-              />
+
+              {(messagingSettings.dailyStatusReminder ?? true) && (
+                <div className="pt-2.5 border-t border-purple-200/50 dark:border-purple-800/40 space-y-3">
+                  {/* Sound / Ring Alarm Toggle */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Ring Like an Alarm at Scheduled Times</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={messagingSettings.statusAlarmSoundEnabled ?? true}
+                      onChange={(e) => handleUpdateMessaging('statusAlarmSoundEnabled', e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Specified Alarm Times List */}
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                      Scheduled Alarm Times
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(messagingSettings.statusAlarmTimes || [messagingSettings.dailyStatusReminderTime || '08:30']).map((t) => (
+                        <span
+                          key={t}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-navy-900 border border-purple-200 dark:border-purple-800 text-xs font-mono font-bold text-purple-700 dark:text-purple-300"
+                        >
+                          <span>{t}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAlarmTime(t)}
+                            className="text-slate-400 hover:text-rose-500"
+                            title="Remove alarm time"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="time"
+                        value={newAlarmTime}
+                        onChange={(e) => setNewAlarmTime(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddAlarmTime}
+                        className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Alarm Time</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleTestAlarm}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Test Ringtone & Alert</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* 🎨 Customer Storefront Appearance & Theme Settings */}
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        {/* 🎨 Customer Storefront Appearance, Brand Logo, QR Code & Theme Settings */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-extrabold text-sm">
               <Palette className="w-5 h-5 text-indigo-500" />
-              <span>Customer Storefront Theme & View</span>
+              <span>Customer Storefront Theme, Brand Logo & QR Code</span>
             </div>
             <Link
               href="/store"
@@ -601,56 +732,125 @@ export default function SettingsPage() {
             </Link>
           </div>
 
-          <p className="text-slate-500 dark:text-slate-400 text-xs leading-relaxed">
-            Choose the default visual theme for buyers visiting your online catalog via WhatsApp broadcast flyers or direct link.
-          </p>
+          {/* Storefront Brand Logo Input */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs text-slate-800 dark:text-white">
+                Brand Logo for Storefront
+              </span>
+              {profile.brandLogoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setProfile({ ...profile, brandLogoUrl: '' })}
+                  className="text-[10px] font-bold text-rose-500 hover:underline"
+                >
+                  Remove Logo
+                </button>
+              )}
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Dark Theme */}
-            <button
-              type="button"
-              onClick={() => setProfile({ ...profile, storefrontTheme: 'dark' })}
-              className={`p-3.5 rounded-2xl border text-left transition-all ${
-                (profile.storefrontTheme || 'dark') === 'dark'
-                  ? 'border-emerald-500 bg-slate-950 text-white shadow-md ring-2 ring-emerald-500/30'
-                  : 'border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-300 opacity-70 hover:opacity-100'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-extrabold text-xs flex items-center gap-1.5">
-                  <Moon className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Onyx Dark (Default)</span>
-                </span>
-                {(profile.storefrontTheme || 'dark') === 'dark' && (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+              <div className="w-14 h-14 rounded-2xl overflow-hidden bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 font-black text-lg text-emerald-600">
+                {profile.brandLogoUrl ? (
+                  <img src={profile.brandLogoUrl} alt="Brand Logo" className="w-full h-full object-cover" />
+                ) : (
+                  (profile.businessName || 'C').charAt(0)
                 )}
               </div>
-              <p className="text-[10px] text-slate-400 mt-1">
-                Deep midnight black with emerald buttons. Sleek and easy on mobile battery.
-              </p>
-            </button>
 
-            {/* Premium Wholesale Ivory Light Theme */}
+              <div className="flex-1 w-full space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <label className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer inline-flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isUploadingLogo ? 'Uploading...' : 'Upload Brand Logo'}</span>
+                    <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                  </label>
+                </div>
+                <input
+                  type="url"
+                  placeholder="Or paste logo image URL (https://...)"
+                  value={profile.brandLogoUrl || ''}
+                  onChange={(e) => setProfile({ ...profile, brandLogoUrl: e.target.value })}
+                  className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-800 dark:text-slate-200"
+                />
+              </div>
+            </div>
+          </div>
+
+          <p className="text-slate-500 dark:text-slate-400 text-xs leading-relaxed">
+            Choose the default visual theme for buyers visiting your online catalog via WhatsApp broadcast flyers, QR code, or direct link.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Wholesale Ivory Light Theme (Default) */}
             <button
               type="button"
               onClick={() => setProfile({ ...profile, storefrontTheme: 'light' })}
               className={`p-3.5 rounded-2xl border text-left transition-all ${
-                profile.storefrontTheme === 'light'
+                (profile.storefrontTheme || 'light') === 'light'
                   ? 'border-emerald-600 bg-white text-slate-900 shadow-md ring-2 ring-emerald-500/30'
-                  : 'border-slate-200 dark:border-slate-800 bg-slate-100 text-slate-700 opacity-70 hover:opacity-100'
+                  : 'border-slate-200 dark:border-slate-800 bg-slate-100 text-slate-700 opacity-75 hover:opacity-100'
               }`}
             >
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-xs flex items-center gap-1.5 text-slate-900">
                   <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Wholesale Ivory Light</span>
+                  <span>Wholesale Light (Default)</span>
                 </span>
-                {profile.storefrontTheme === 'light' && (
+                {(profile.storefrontTheme || 'light') === 'light' && (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 )}
               </div>
               <p className="text-[10px] text-slate-500 mt-1">
                 Warm ivory background, crisp card surfaces, and bold readable contrast.
+              </p>
+            </button>
+
+            {/* Pink Boutique Theme */}
+            <button
+              type="button"
+              onClick={() => setProfile({ ...profile, storefrontTheme: 'pink' })}
+              className={`p-3.5 rounded-2xl border text-left transition-all ${
+                profile.storefrontTheme === 'pink'
+                  ? 'border-pink-500 bg-pink-50 text-rose-950 shadow-md ring-2 ring-pink-400/40'
+                  : 'border-pink-200 bg-pink-50/70 text-rose-900 opacity-75 hover:opacity-100'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-xs flex items-center gap-1.5 text-pink-700">
+                  <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
+                  <span>Rose Pink</span>
+                </span>
+                {profile.storefrontTheme === 'pink' && (
+                  <CheckCircle2 className="w-4 h-4 text-pink-600" />
+                )}
+              </div>
+              <p className="text-[10px] text-rose-700/80 mt-1">
+                Soft blush pink showcase ideal for cosmetics, fashion, and lifestyle brands.
+              </p>
+            </button>
+
+            {/* Dark Theme */}
+            <button
+              type="button"
+              onClick={() => setProfile({ ...profile, storefrontTheme: 'dark' })}
+              className={`p-3.5 rounded-2xl border text-left transition-all ${
+                profile.storefrontTheme === 'dark'
+                  ? 'border-emerald-500 bg-slate-950 text-white shadow-md ring-2 ring-emerald-500/30'
+                  : 'border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-300 opacity-75 hover:opacity-100'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-xs flex items-center gap-1.5">
+                  <Moon className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Onyx Dark</span>
+                </span>
+                {profile.storefrontTheme === 'dark' && (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                )}
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1">
+                Deep midnight black with emerald buttons. Sleek and easy on mobile battery.
               </p>
             </button>
 
@@ -661,7 +861,7 @@ export default function SettingsPage() {
               className={`p-3.5 rounded-2xl border text-left transition-all ${
                 profile.storefrontTheme === 'emerald_luxury'
                   ? 'border-emerald-400 bg-emerald-950 text-white shadow-md ring-2 ring-emerald-500/30'
-                  : 'border-emerald-900/60 bg-emerald-950/40 text-emerald-200 opacity-70 hover:opacity-100'
+                  : 'border-emerald-900/60 bg-emerald-950/40 text-emerald-200 opacity-75 hover:opacity-100'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -678,6 +878,16 @@ export default function SettingsPage() {
               </p>
             </button>
           </div>
+
+          {/* Storefront QR Code Generator */}
+          <StorefrontQrCard
+            storefrontUrl={`${origin}/store?${new URLSearchParams({
+              ...(profile.businessName ? { shop: profile.businessName } : {}),
+              ...(profile.phone ? { phone: profile.phone } : {}),
+            }).toString()}`}
+            businessName={profile.businessName}
+            brandLogoUrl={profile.brandLogoUrl}
+          />
         </div>
 
         {/* Bank Details for Customer Transfers */}

@@ -49,6 +49,36 @@ export default function SuperAdminPage() {
   const [registrationLogs, setRegistrationLogs] = useState<PlatformRegistrationLog[]>([]);
   const [replyTexts, setReplyTexts] = useState<Record<string, string>>({});
   const [isSaved, setIsSaved] = useState(false);
+  const [cloudAnalytics, setCloudAnalytics] = useState<{
+    platform: {
+      totalStorefronts: number;
+      totalProfiles: number;
+      totalWaybills: number;
+      totalPaidRevenue: number;
+      planBreakdown: Record<string, number>;
+    };
+    categories: Array<{
+      category: string;
+      views: number;
+      clicks: number;
+      whatsappOrders: number;
+      totalDwellSeconds: number;
+      attentionScore: number;
+    }>;
+    topProducts: Array<{
+      productId: string;
+      productName: string;
+      category: string;
+      totalDwellSeconds: number;
+      whatsappOrders: number;
+    }>;
+    summary: {
+      totalVisitors: number;
+      totalInteractions: number;
+      totalWhatsappOrders: number;
+      totalDwellSeconds: number;
+    };
+  } | null>(null);
 
   useEffect(() => {
     // Verify active HttpOnly admin session cookie with the server
@@ -68,6 +98,12 @@ export default function SuperAdminPage() {
     setFeedbacks(storage.getFeedbacks());
     setWaybills(storage.getWaybills());
     setRegistrationLogs(storage.getPlatformRegistrationLogs());
+    fetch('/api/admin/analytics')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success) setCloudAnalytics(data);
+      })
+      .catch(() => {});
   };
 
   const handleAuthenticate = async (e: React.FormEvent) => {
@@ -335,6 +371,128 @@ export default function SuperAdminPage() {
         </div>
       </div>
 
+      {/* Storefront Category Attention & Live Cloud Intelligence */}
+      <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-md space-y-5 text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+              <Activity className="w-5 h-5 text-purple-400" />
+              <span>Storefront Category Attention & Live Platform Intelligence</span>
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              See which product categories are attracting the most buyer attention and dwell time across all storefronts, plus verified Paystack revenue.
+            </p>
+          </div>
+          {cloudAnalytics && (
+            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start">
+              {cloudAnalytics.summary.totalVisitors} Unique Store Buyers Tracked
+            </span>
+          )}
+        </div>
+
+        {/* Live Cloud Summary Row */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] text-slate-400 block">Published Storefronts</span>
+            <span className="text-lg font-black text-white">
+              {cloudAnalytics?.platform.totalStorefronts ?? 0}
+            </span>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] text-slate-400 block">Verified Paystack Revenue</span>
+            <span className="text-lg font-black text-emerald-400">
+              {formatNaira(cloudAnalytics?.platform.totalPaidRevenue ?? 0)}
+            </span>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] text-slate-400 block">Storefront Order Taps</span>
+            <span className="text-lg font-black text-purple-400">
+              {cloudAnalytics?.summary.totalWhatsappOrders ?? 0}
+            </span>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] text-slate-400 block">Plan Subscriptions</span>
+            <div className="text-[11px] font-mono font-bold text-amber-300 mt-0.5">
+              D:{cloudAnalytics?.platform.planBreakdown?.daily ?? 0} • W:{cloudAnalytics?.platform.planBreakdown?.weekly ?? 0} • M:{cloudAnalytics?.platform.planBreakdown?.monthly ?? 0} • Y:{cloudAnalytics?.platform.planBreakdown?.yearly ?? 0}
+            </div>
+          </div>
+        </div>
+
+        {/* Category Attention Bars */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+            <div className="text-xs font-extrabold text-slate-200">
+              Trending Product Categories Across Storefronts
+            </div>
+            {!cloudAnalytics || cloudAnalytics.categories.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">
+                No storefront category visits recorded yet. As buyers browse merchant storefronts, top categories appear here automatically.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {cloudAnalytics.categories.slice(0, 6).map((cat, idx) => {
+                  const maxScore = Math.max(cloudAnalytics.categories[0]?.attentionScore || 1, 1);
+                  const pct = Math.max(8, Math.round((cat.attentionScore / maxScore) * 100));
+                  return (
+                    <div key={cat.category} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-white">
+                          {idx + 1}. {cat.category}
+                        </span>
+                        <span className="font-mono text-emerald-400">
+                          {cat.views + cat.clicks} taps • {Math.round(cat.totalDwellSeconds / 60)}m dwell • {cat.whatsappOrders} orders
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-purple-500 to-emerald-400"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+            <div className="text-xs font-extrabold text-slate-200">
+              Top Engaged Products Platform-Wide
+            </div>
+            {!cloudAnalytics || cloudAnalytics.topProducts.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">
+                No individual product interactions logged yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {cloudAnalytics.topProducts.slice(0, 5).map((prod, idx) => (
+                  <div
+                    key={prod.productId + idx}
+                    className="flex items-center justify-between text-xs p-2 rounded-xl bg-slate-900 border border-slate-800"
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="font-bold text-white truncate">
+                        {idx + 1}. {prod.productName}
+                      </div>
+                      <div className="text-[10px] text-slate-400">{prod.category}</div>
+                    </div>
+                    <div className="text-right font-mono text-[11px] shrink-0">
+                      <span className="text-emerald-400 font-bold block">
+                        {prod.totalDwellSeconds}s dwell
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        {prod.whatsappOrders} WA orders
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Cash Flow Policy Engine */}
       <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-md space-y-6 text-white">
         <div className="flex items-center justify-between">
@@ -389,6 +547,36 @@ export default function SuperAdminPage() {
             />
             <span className="text-[10px] text-slate-400 mt-1 block">
               Max daily waybills/sales after free trial before requiring Pro upgrade.
+            </span>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Daily Pass (₦ / Day)
+            </label>
+            <input
+              type="number"
+              value={policy.proPlanDailyPrice ?? 200}
+              onChange={(e) => setPolicy({ ...policy, proPlanDailyPrice: parseInt(e.target.value) || 200 })}
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-bold"
+            />
+            <span className="text-[10px] text-slate-400 mt-1 block">
+              24-hour market pass (₦200/day).
+            </span>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Weekly Pass (₦ / Week)
+            </label>
+            <input
+              type="number"
+              value={policy.proPlanWeeklyPrice ?? 1000}
+              onChange={(e) => setPolicy({ ...policy, proPlanWeeklyPrice: parseInt(e.target.value) || 1000 })}
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-bold"
+            />
+            <span className="text-[10px] text-slate-400 mt-1 block">
+              7-day full pass (₦1,000/week).
             </span>
           </div>
 

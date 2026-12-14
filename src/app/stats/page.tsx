@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { BarChart3, TrendingUp, Users, PackageCheck, ArrowLeft, ShieldAlert } from 'lucide-react';
+import { BarChart3, TrendingUp, Users, PackageCheck, ArrowLeft, ShieldAlert, Activity } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { SalesLog, Waybill, TraderProfile } from '@/types';
 import { formatNaira } from '@/lib/formatters';
@@ -66,13 +66,22 @@ export default function StatsPage() {
           </p>
         </div>
 
-        <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white self-start sm:self-auto"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Dashboard</span>
-        </Link>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/intelligence"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm"
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>Customer Intelligence</span>
+          </Link>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Dashboard</span>
+          </Link>
+        </div>
       </div>
 
       {/* Main Interactive Line Chart */}

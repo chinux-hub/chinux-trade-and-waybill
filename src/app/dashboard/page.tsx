@@ -23,6 +23,7 @@ import {
   X,
   Smartphone,
   ArrowRight,
+  Activity,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { Waybill, TraderProfile, SalesLog } from '@/types';
@@ -138,6 +139,13 @@ export default function DashboardPage() {
             >
               <BarChart3 className="w-4 h-4" />
               <span>Stats Graph</span>
+            </Link>
+            <Link
+              href="/intelligence"
+              className="px-3.5 py-2 bg-purple-600/80 hover:bg-purple-600 text-white font-semibold rounded-xl transition-all flex items-center gap-1"
+            >
+              <Activity className="w-4 h-4" />
+              <span>Customer Intelligence</span>
             </Link>
           </div>
         </div>

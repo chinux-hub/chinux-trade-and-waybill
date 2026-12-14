@@ -25,6 +25,7 @@ import {
   ShoppingBag,
   Trophy,
   Activity,
+  BellRing,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { Role, TraderProfile, User as UserType } from '@/types';
@@ -456,6 +457,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   </div>
                 </div>
+
+                <Link
+                  href="/settings#alarm"
+                  onClick={() => setIsDrawerOpen(false)}
+                  className="w-full p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/60 flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold"
+                >
+                  <div className="flex items-center gap-2">
+                    <BellRing className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    <span>Status Alarm & Schedule</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">Configure</span>
+                </Link>
 
                 <Link
                   href="/welcome"

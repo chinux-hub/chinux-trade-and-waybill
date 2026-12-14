@@ -9,14 +9,22 @@ interface SubscriptionModalProps {
   isOpen: boolean;
   onClose: () => void;
   reason?: string;
+  initialTier?: 'daily' | 'weekly' | 'monthly' | 'yearly';
 }
 
 export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   isOpen,
   onClose,
   reason,
+  initialTier,
 }) => {
-  const [selectedTier, setSelectedTier] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('weekly');
+  const [selectedTier, setSelectedTier] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>(initialTier || 'weekly');
+
+  useEffect(() => {
+    if (isOpen && initialTier) {
+      setSelectedTier(initialTier);
+    }
+  }, [isOpen, initialTier]);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);

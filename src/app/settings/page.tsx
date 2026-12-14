@@ -196,6 +196,107 @@ export default function SettingsPage() {
       </div>
 
       <form onSubmit={handleSave} className="space-y-6 text-xs">
+        {/* ⏰ TradeBill Status Posting Reminder & Scheduled Alarm (Top-Level Quick Access) */}
+        <div
+          id="alarm"
+          className="p-6 rounded-3xl bg-white dark:bg-navy-900 border-2 border-purple-400/50 dark:border-purple-700/60 shadow-sm space-y-4 scroll-mt-20"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-slate-900 dark:text-white font-extrabold text-sm">
+              <BellRing className="w-5 h-5 text-purple-600" />
+              <span>Status Posting Reminder & Alarm Settings</span>
+            </div>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                {(messagingSettings.dailyStatusReminder ?? true) ? 'Active' : 'Paused'}
+              </span>
+              <input
+                type="checkbox"
+                checked={messagingSettings.dailyStatusReminder ?? true}
+                onChange={(e) => handleUpdateMessaging('dailyStatusReminder', e.target.checked)}
+                className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
+              />
+            </label>
+          </div>
+
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            Receive messages and scheduled ring alarms from TradeBill reminding you to post your products on WhatsApp Status. Toggle on/off anytime.
+          </p>
+
+          {(messagingSettings.dailyStatusReminder ?? true) && (
+            <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/25 border border-purple-200/70 dark:border-purple-800/50 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Volume2 className="w-4 h-4 text-emerald-600" />
+                  <span>Ring Like an Alarm at Scheduled Times</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={messagingSettings.statusAlarmSoundEnabled ?? true}
+                  onChange={(e) => handleUpdateMessaging('statusAlarmSoundEnabled', e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  Your Specified Alarm Times
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(messagingSettings.statusAlarmTimes || [messagingSettings.dailyStatusReminderTime || '08:30']).map((t) => (
+                    <span
+                      key={t}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-navy-900 border border-purple-200 dark:border-purple-800 text-xs font-mono font-bold text-purple-700 dark:text-purple-300"
+                    >
+                      <span>{t}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAlarmTime(t)}
+                        className="text-slate-400 hover:text-rose-500"
+                        title="Remove alarm time"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="time"
+                    value={newAlarmTime}
+                    onChange={(e) => setNewAlarmTime(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddAlarmTime}
+                    className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Alarm Time</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleTestAlarm}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Test Ringtone & Alert</span>
+                  </button>
+                  <button
+                    type="submit"
+                    className="ml-auto px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-extrabold flex items-center gap-1"
+                  >
+                    <Save className="w-3 h-3" />
+                    <span>Save Alarm</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Apprentice (Nwaboyi) Invitation Hub */}
         <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
@@ -619,98 +720,6 @@ export default function SettingsPage() {
                 onChange={(e) => handleUpdateMessaging('autoUgwoReminders', e.target.checked)}
                 className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
               />
-            </div>
-
-            {/* TradeBill Status Posting Reminder & Scheduled Alarm */}
-            <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-850/40 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="pr-4">
-                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs flex items-center gap-1.5">
-                    <BellRing className="w-4 h-4 text-purple-600" />
-                    <span>TradeBill Status Posting Reminder & Alarm</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 font-black uppercase">
-                      Toggle Anytime
-                    </span>
-                  </span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Receive messages and scheduled ring alarms from TradeBill reminding you to post your products on WhatsApp Status.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={messagingSettings.dailyStatusReminder ?? true}
-                  onChange={(e) => handleUpdateMessaging('dailyStatusReminder', e.target.checked)}
-                  className="w-4 h-4 accent-purple-600 rounded cursor-pointer"
-                />
-              </div>
-
-              {(messagingSettings.dailyStatusReminder ?? true) && (
-                <div className="pt-2.5 border-t border-purple-200/50 dark:border-purple-800/40 space-y-3">
-                  {/* Sound / Ring Alarm Toggle */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                      <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Ring Like an Alarm at Scheduled Times</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={messagingSettings.statusAlarmSoundEnabled ?? true}
-                      onChange={(e) => handleUpdateMessaging('statusAlarmSoundEnabled', e.target.checked)}
-                      className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Specified Alarm Times List */}
-                  <div className="space-y-2">
-                    <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                      Scheduled Alarm Times
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(messagingSettings.statusAlarmTimes || [messagingSettings.dailyStatusReminderTime || '08:30']).map((t) => (
-                        <span
-                          key={t}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-navy-900 border border-purple-200 dark:border-purple-800 text-xs font-mono font-bold text-purple-700 dark:text-purple-300"
-                        >
-                          <span>{t}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveAlarmTime(t)}
-                            className="text-slate-400 hover:text-rose-500"
-                            title="Remove alarm time"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="time"
-                        value={newAlarmTime}
-                        onChange={(e) => setNewAlarmTime(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-slate-900 dark:text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddAlarmTime}
-                        className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Alarm Time</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleTestAlarm}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>Test Ringtone & Alert</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>

@@ -126,20 +126,56 @@ export default function CustomerIntelligencePage() {
           </div>
 
           <div className="flex flex-wrap justify-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-            <span className="px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('chinux-open-subscription', {
+                    detail: { tier: 'daily', reason: 'Unlock Customer Intelligence & Dwell-Time Graphs with the ₦200 Daily Pass.' },
+                  })
+                )
+              }
+              className="px-3 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950 hover:ring-2 ring-emerald-500 text-emerald-700 dark:text-emerald-300 transition-all cursor-pointer"
+            >
               Daily Pass: ₦200
-            </span>
-            <span className="px-3 py-1 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('chinux-open-subscription', {
+                    detail: { tier: 'weekly', reason: 'Unlock Customer Intelligence & Dwell-Time Graphs with the ₦1,000 Weekly Pass.' },
+                  })
+                )
+              }
+              className="px-3 py-1.5 rounded-full bg-purple-100 dark:bg-purple-950 hover:ring-2 ring-purple-500 text-purple-700 dark:text-purple-300 transition-all cursor-pointer"
+            >
               Weekly Pass: ₦1,000
-            </span>
-            <span className="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('chinux-open-subscription', {
+                    detail: { tier: 'monthly', reason: 'Unlock Customer Intelligence & Dwell-Time Graphs with the ₦3,500 Monthly Plan.' },
+                  })
+                )
+              }
+              className="px-3 py-1.5 rounded-full bg-amber-100 dark:bg-amber-950 hover:ring-2 ring-amber-500 text-amber-700 dark:text-amber-300 transition-all cursor-pointer"
+            >
               Monthly: ₦3,500
-            </span>
+            </button>
           </div>
 
           <button
             type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('chinux-open-subscription'))}
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('chinux-open-subscription', {
+                  detail: { reason: 'Subscribe to unlock Customer Intelligence & Storefront Dwell-Time Graphs.' },
+                })
+              )
+            }
             className="px-6 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg inline-flex items-center gap-2 transition-all active:scale-95"
           >
             <Crown className="w-4 h-4 text-amber-300" />

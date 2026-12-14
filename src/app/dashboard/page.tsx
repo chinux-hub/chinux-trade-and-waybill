@@ -185,6 +185,13 @@ export default function DashboardPage() {
               <Share2 className="w-4 h-4" />
               <span>Select & Post to Status</span>
             </button>
+            <Link
+              href="/settings#alarm"
+              className="px-3 py-2.5 bg-purple-600/40 hover:bg-purple-600/60 border border-purple-400/40 text-purple-100 rounded-xl text-xs font-bold transition-all"
+              title="Set custom reminder alarm times"
+            >
+              Set Alarm
+            </Link>
             <button
               type="button"
               onClick={() => {

@@ -32,6 +32,8 @@ export default function RootLayout({
   const [isBankOpen, setIsBankOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isSubscriptionOpen, setIsSubscriptionOpen] = useState(false);
+  const [subscriptionReason, setSubscriptionReason] = useState<string | undefined>(undefined);
+  const [subscriptionTier, setSubscriptionTier] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | undefined>(undefined);
   const pathname = usePathname();
 
   const isAdminPage = pathname?.startsWith('/admin');
@@ -78,19 +80,30 @@ export default function RootLayout({
         .catch((err) => console.log('Service Worker registration failed:', err));
     }
 
+    // Listen for global subscription modal open requests (from Catalog, Intelligence, Logbook, Waybill, Broadcast Studio)
+    const handleOpenSubscription = (e: Event) => {
+      const customEvt = e as CustomEvent<{ reason?: string; tier?: 'daily' | 'weekly' | 'monthly' | 'yearly' }>;
+      setSubscriptionReason(customEvt?.detail?.reason);
+      setSubscriptionTier(customEvt?.detail?.tier);
+      setIsSubscriptionOpen(true);
+    };
+    window.addEventListener('chinux-open-subscription', handleOpenSubscription);
+
     // Auto-trigger gamified onboarding tutorial for first-time traders
     const hasCompletedTutorial = localStorage.getItem('chinux_onboarding_completed');
+    let timer: ReturnType<typeof setTimeout> | undefined;
     if (!hasCompletedTutorial && !isAdminPage && !isPublicLanding) {
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         setIsTutorialOpen(true);
       }, 1000);
-      return () => clearTimeout(timer);
     }
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('chinux-open-subscription', handleOpenSubscription);
+      if (timer) clearTimeout(timer);
     };
   }, [isAdminPage, isPublicLanding]);
 
@@ -238,7 +251,16 @@ export default function RootLayout({
             <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
             <BankConnectModal isOpen={isBankOpen} onClose={() => setIsBankOpen(false)} />
             <DataExportModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />
-            <SubscriptionModal isOpen={isSubscriptionOpen} onClose={() => setIsSubscriptionOpen(false)} />
+            <SubscriptionModal
+              isOpen={isSubscriptionOpen}
+              reason={subscriptionReason}
+              initialTier={subscriptionTier}
+              onClose={() => {
+                setIsSubscriptionOpen(false);
+                setSubscriptionReason(undefined);
+                setSubscriptionTier(undefined);
+              }}
+            />
             <StatusAlarmManager />
           </>
         )}

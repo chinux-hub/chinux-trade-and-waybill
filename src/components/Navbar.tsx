@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { Role, TraderProfile, User as UserType } from '@/types';
+import { buildStorefrontShareUrl, publishStorefrontToCloud } from '@/lib/storefrontSync';
 
 interface NavbarProps {
   onOpenSearch: () => void;
@@ -249,7 +250,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span>Customer Storefront</span>
                   </div>
                   <Link
-                    href="/store"
+                    href={profile ? buildStorefrontShareUrl('', profile) : '/store'}
                     onClick={() => setIsDrawerOpen(false)}
                     className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-0.5"
                   >
@@ -263,9 +264,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   <button
                     onClick={() => {
-                      const url = `${window.location.origin}/store`;
+                      const url = buildStorefrontShareUrl(window.location.origin, profile || undefined);
                       navigator.clipboard.writeText(url);
-                      alert('Customer Store link copied to clipboard!');
+                      publishStorefrontToCloud().catch(() => {});
+                      alert('Customer Store link copied! Anyone with this link can view your live storefront & products.');
                     }}
                     className="py-1.5 px-2 rounded-xl bg-white dark:bg-navy-900 border text-slate-700 dark:text-slate-300 text-[11px] font-bold"
                   >
@@ -273,7 +275,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                   <button
                     onClick={() => {
-                      const url = `${window.location.origin}/store`;
+                      const url = buildStorefrontShareUrl(window.location.origin, profile || undefined);
+                      publishStorefrontToCloud().catch(() => {});
                       const text = encodeURIComponent(`View our wholesale goods & order waybills directly on Chinux:\n${url}`);
                       window.open(`https://wa.me/?text=${text}`, '_blank');
                     }}

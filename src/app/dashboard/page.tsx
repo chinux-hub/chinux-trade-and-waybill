@@ -39,6 +39,7 @@ import {
   evaluateUserHabit,
   HabitEvaluation,
 } from '@/lib/habitEngine';
+import { publishStorefrontToCloud } from '@/lib/storefrontSync';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -58,6 +59,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     refreshData();
+    publishStorefrontToCloud().catch(() => {});
 
     // Check 10–15+ day usage pattern to reduce friction for frequent workspaces
     try {

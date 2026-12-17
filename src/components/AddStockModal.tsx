@@ -5,6 +5,7 @@ import { Camera, Upload, X, CheckCircle, Sparkles, Image as ImageIcon, AlertCirc
 import { CatalogProduct, TraderProfile } from '@/types';
 import { storage } from '@/lib/storage';
 import { scanMediaFileClient } from '@/lib/mediaSecurity';
+import { publishStorefrontToCloud } from '@/lib/storefrontSync';
 
 interface AddStockModalProps {
   isOpen: boolean;
@@ -16,6 +17,8 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
   const [profile] = useState<TraderProfile>(storage.getProfile());
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadPromiseRef = useRef<Promise<string | null> | null>(null);
+  const uploadedPublicUrlRef = useRef<string>('');
 
   // Form fields
   const [name, setName] = useState('');
@@ -74,16 +77,23 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
     }
 
     // Upload verified media silently in background for WhatsApp & Storefront sharing
+    uploadedPublicUrlRef.current = '';
     const formData = new FormData();
     formData.append('file', file);
-    fetch('/api/upload-image', { method: 'POST', body: formData })
+    uploadPromiseRef.current = fetch('/api/upload-image', { method: 'POST', body: formData })
       .then((res) => res.json())
       .then((data) => {
-        if (data?.publicUrl) {
+        if (data?.publicUrl && typeof data.publicUrl === 'string') {
+          uploadedPublicUrlRef.current = data.publicUrl;
           setImageUrl(data.publicUrl);
+          return data.publicUrl as string;
         }
+        return null;
       })
-      .catch((err) => console.log('Cloud upload fallback:', err));
+      .catch((err) => {
+        console.log('Cloud upload fallback:', err);
+        return null;
+      });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -97,17 +107,19 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
     const rPrice = parseFloat(retailPrice) || Math.round(wPrice * 1.25);
     const count = parseInt(stockCount) || 1;
     const isVideo = mediaType === 'video';
+    const finalUrl = uploadedPublicUrlRef.current || imageUrl || '';
+    const prodId = 'prod-' + Date.now();
 
     const newProd: CatalogProduct = {
-      id: 'prod-' + Date.now(),
+      id: prodId,
       name: name.trim(),
       category,
       wholesalePrice: wPrice,
       retailPrice: rPrice,
       stockCount: count,
       isAvailable: count > 0,
-      imageUrl: isVideo ? undefined : (imageUrl || undefined),
-      videoUrl: isVideo ? imageUrl : undefined,
+      imageUrl: isVideo ? undefined : (finalUrl || undefined),
+      videoUrl: isVideo ? (finalUrl || undefined) : undefined,
       mediaType: mediaType,
       restockSubscribers: [],
       uploadedBy: actor,
@@ -115,6 +127,21 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
     };
 
     storage.addProductToCatalog(newProd, actor);
+
+    // If background cloud upload finishes after modal closes, patch the saved product & republish storefront
+    if (!uploadedPublicUrlRef.current && uploadPromiseRef.current) {
+      uploadPromiseRef.current.then((publicUrl) => {
+        if (publicUrl) {
+          storage.updateCatalogProduct({
+            ...newProd,
+            imageUrl: isVideo ? undefined : publicUrl,
+            videoUrl: isVideo ? publicUrl : undefined,
+          });
+          publishStorefrontToCloud().catch(() => {});
+        }
+      });
+    }
+
     onProductAdded(newProd, immediateBroadcast);
     onClose();
   };

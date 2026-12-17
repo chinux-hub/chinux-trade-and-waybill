@@ -747,7 +747,14 @@ export default function SettingsPage() {
               <span>Customer Storefront Theme, Brand Logo & QR Code</span>
             </div>
             <Link
-              href="/store"
+              href={`/store${
+                profile.businessName || profile.phone
+                  ? `?${new URLSearchParams({
+                      ...(profile.businessName ? { shop: profile.businessName } : {}),
+                      ...(profile.phone ? { phone: profile.phone } : {}),
+                    }).toString()}`
+                  : ''
+              }`}
               target="_blank"
               className="text-[11px] font-bold text-emerald-600 hover:text-emerald-500 flex items-center gap-1"
             >

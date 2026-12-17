@@ -15,6 +15,7 @@ import {
   PlatformRegistrationLog,
 } from '@/types';
 import { supabase } from './supabase';
+import { scheduleStorefrontSync } from './storefrontSync';
 
 // Default Clean Trader Profile — blank until the business fills in their own details
 const DEFAULT_PROFILE: TraderProfile = {
@@ -642,6 +643,7 @@ class StorageManager {
 
   saveProfile(profile: TraderProfile): void {
     this.setItem('profile', profile);
+    scheduleStorefrontSync(600);
   }
 
   canSwitchToOga(): boolean {
@@ -1241,12 +1243,14 @@ class StorageManager {
       description: `Added new stock item: ${product.name} (${product.stockCount} cartons at ₦${product.wholesalePrice.toLocaleString()}).`,
     });
     this.emitUpdate();
+    scheduleStorefrontSync(400);
   }
 
   updateCatalogProduct(product: CatalogProduct): void {
     const catalog = this.getCatalog().map((p) => (p.id === product.id ? product : p));
     this.setItem('catalog', catalog);
     this.emitUpdate();
+    scheduleStorefrontSync(400);
   }
 
   subscribeRestock(productId: string, phone: string): boolean {

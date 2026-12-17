@@ -365,13 +365,8 @@ export default function WelcomePage() {
 
           {/* Pillar 4: Bank Reconciliations */}
           <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-3 shadow-lg card-glow-scroll hover:border-emerald-500/80 transition-all">
-            <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                <Building2 className="w-5 h-5" />
-              </div>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                Coming Soon
-              </span>
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+              <Building2 className="w-5 h-5" />
             </div>
             <h3 className="font-extrabold text-base text-white">Automated Bank Statement Matching</h3>
             <p className="text-xs text-slate-400 leading-relaxed">

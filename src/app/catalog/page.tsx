@@ -9,6 +9,7 @@ import { formatNaira } from '@/lib/formatters';
 import { RestockAlarmModal } from '@/components/RestockAlarmModal';
 import { StockBroadcastModal } from '@/components/StockBroadcastModal';
 import { AddStockModal } from '@/components/AddStockModal';
+import { publishStorefrontToCloud } from '@/lib/storefrontSync';
 
 export default function CatalogPage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
@@ -24,6 +25,7 @@ export default function CatalogPage() {
     setProfile(storage.getProfile());
     setProducts(storage.getCatalog());
     setPolicy(storage.getPolicy());
+    publishStorefrontToCloud().catch(() => {});
   }, []);
 
   const isUnlocked = storage.isStockBroadcastUnlocked();

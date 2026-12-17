@@ -12,7 +12,7 @@ interface StoreData {
   updatedAt: string;
 }
 
-// Secondary short-lived fallback if Supabase is paused/offline
+// Secondary in-memory fallback if Supabase is paused/offline
 const storeRegistry = new Map<string, StoreData>();
 
 function normalizeKey(str?: string | null): string {
@@ -20,14 +20,35 @@ function normalizeKey(str?: string | null): string {
   return str.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function sanitizeSafeMediaUrl(url: unknown): string {
+function getPhoneLookupKeys(phone?: string | null): string[] {
+  if (!phone) return [];
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return [];
+  const keys = new Set<string>([digits]);
+  if (digits.length >= 10) {
+    const last10 = digits.slice(-10);
+    keys.add(last10);
+    keys.add(`0${last10}`);
+    keys.add(`234${last10}`);
+  }
+  return Array.from(keys);
+}
+
+function sanitizeSafeMediaUrl(url: unknown, maxDataLength = 85_000): string {
   if (typeof url !== 'string') return '';
   const trimmed = url.trim();
-  if (!trimmed || trimmed.startsWith('data:')) return '';
+  if (!trimmed) return '';
+  if (
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed) &&
+    trimmed.length <= maxDataLength
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return '';
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return trimmed.slice(0, 1000);
+      return trimmed.slice(0, 1200);
     }
   } catch {
     return '';
@@ -37,10 +58,15 @@ function sanitizeSafeMediaUrl(url: unknown): string {
 
 function sanitizeCatalog(rawCatalog: unknown): any[] {
   if (!Array.isArray(rawCatalog)) return [];
-  // Cap catalog snapshot size to 100 items and strip giant/unsafe URIs so DB & edge cache stay safe & fast
+  // Cap catalog snapshot size to 100 items and strip unsafe/oversized URIs while allowing compact image fallbacks
   return rawCatalog.slice(0, 100).map((item: any) => {
-    const img = sanitizeSafeMediaUrl(item?.imageUrl);
-    const vid = sanitizeSafeMediaUrl(item?.videoUrl);
+    const img = sanitizeSafeMediaUrl(item?.imageUrl, 65_000);
+    const vid =
+      typeof item?.videoUrl === 'string' &&
+      !item.videoUrl.startsWith('data:') &&
+      !item.videoUrl.startsWith('blob:')
+        ? sanitizeSafeMediaUrl(item.videoUrl, 0)
+        : '';
     return {
       id: String(item?.id || ''),
       name: String(item?.name || 'Wholesale Stock').slice(0, 120),
@@ -71,10 +97,11 @@ export async function GET(request: NextRequest) {
     const phone = searchParams.get('phone');
     const shop = searchParams.get('shop');
 
-    const phoneKey = normalizeKey(phone);
+    const phoneKeys = getPhoneLookupKeys(phone);
     const shopKey = normalizeKey(shop);
+    const allKeys = Array.from(new Set([...phoneKeys, shopKey].filter(Boolean)));
 
-    if (!phoneKey && !shopKey) {
+    if (allKeys.length === 0) {
       return NextResponse.json({ success: false, message: 'No shop identifier provided', catalog: [] });
     }
 
@@ -84,11 +111,10 @@ export async function GET(request: NextRequest) {
     // 1. Primary source: Shared Supabase storefronts table (scales across all serverless instances)
     if (supabaseAdmin) {
       try {
-        const keys = [phoneKey, shopKey].filter(Boolean);
         const { data } = await supabaseAdmin
           .from('storefronts')
           .select('*')
-          .in('store_key', keys)
+          .in('store_key', allKeys)
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -104,17 +130,50 @@ export async function GET(request: NextRequest) {
             updatedAt: data.updated_at || new Date().toISOString(),
           };
         }
-      } catch (dbErr) {
-        // Fallback cleanly if Supabase is paused
+      } catch {
+        // Fallback cleanly if storefronts table or connection fails
+      }
+
+      // 1b. Secondary DB fallback: read catalog_snapshot from public.profiles if storefronts row missing
+      if (!store) {
+        try {
+          let profQuery = supabaseAdmin
+            .from('profiles')
+            .select('business_name, phone, market_location, storefront_theme, brand_logo_url, catalog_snapshot, updated_at');
+
+          if (phone) {
+            profQuery = profQuery.eq('phone', phone.trim());
+          } else if (shop) {
+            profQuery = profQuery.ilike('business_name', shop.trim());
+          }
+
+          const { data: profData } = await profQuery.limit(1).maybeSingle();
+          if (profData) {
+            store = {
+              businessName: profData.business_name || shop || '',
+              phone: profData.phone || phone || '',
+              marketHub: profData.market_location || 'Onitsha Main Market',
+              storefrontTheme: profData.storefront_theme || 'dark',
+              brandLogoUrl: profData.brand_logo_url || '',
+              catalog: Array.isArray(profData.catalog_snapshot) ? profData.catalog_snapshot : [],
+              updatedAt: profData.updated_at || new Date().toISOString(),
+            };
+          }
+        } catch {
+          // Ignore non-fatal fallback errors
+        }
       }
     }
 
     // 2. Fallback: Server memory cache (same instance)
     if (!store) {
-      store =
-        (phoneKey ? storeRegistry.get(phoneKey) : null) ||
-        (shopKey ? storeRegistry.get(shopKey) : null) ||
-        null;
+      for (const k of allKeys) {
+        const hit = storeRegistry.get(k);
+        if (hit) {
+          store = hit;
+          break;
+        }
+      }
     }
 
     if (store) {
@@ -131,8 +190,8 @@ export async function GET(request: NextRequest) {
         },
         {
           headers: {
-            // Serve spikes of concurrent storefront visitors from Vercel Edge Cache
-            'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+            // Keep edge cache super fresh (5s) so newly added items & photos appear almost immediately for buyers
+            'Cache-Control': 'public, max-age=0, s-maxage=5, stale-while-revalidate=15',
           },
         }
       );
@@ -154,7 +213,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const ip = getClientIp(request);
-    const rate = checkRateLimit(`store_post:${ip}`, 20, 60_000);
+    const rate = checkRateLimit(`store_post:${ip}`, 30, 60_000);
     if (!rate.allowed) {
       return NextResponse.json(
         { success: false, error: 'Too many storefront updates. Please wait a minute.' },
@@ -172,16 +231,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const phoneKey = normalizeKey(phone);
+    const phoneKeys = getPhoneLookupKeys(phone);
     const shopKey = normalizeKey(businessName);
+    const allKeys = Array.from(new Set([...phoneKeys, shopKey].filter(Boolean)));
     const cleanCatalog = sanitizeCatalog(catalog);
-    const safeLogo =
-      typeof brandLogoUrl === 'string' &&
-      (sanitizeSafeMediaUrl(brandLogoUrl) !== '' ||
-        (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(brandLogoUrl) &&
-          brandLogoUrl.length <= 200_000))
-        ? brandLogoUrl
-        : '';
+    const safeLogo = sanitizeSafeMediaUrl(brandLogoUrl, 200_000);
 
     const allowedThemes = ['dark', 'light', 'emerald_luxury', 'pink'];
     const storeEntry: StoreData = {
@@ -194,15 +248,15 @@ export async function POST(request: NextRequest) {
       updatedAt: new Date().toISOString(),
     };
 
-    if (phoneKey) storeRegistry.set(phoneKey, storeEntry);
-    if (shopKey) storeRegistry.set(shopKey, storeEntry);
+    for (const key of allKeys) {
+      storeRegistry.set(key, storeEntry);
+    }
 
     const supabaseAdmin = getSupabaseAdmin();
     let cloudPersisted = false;
 
     if (supabaseAdmin) {
-      const keys = Array.from(new Set([phoneKey, shopKey].filter(Boolean)));
-      for (const key of keys) {
+      for (const key of allKeys) {
         try {
           const { error } = await supabaseAdmin.from('storefronts').upsert(
             {

@@ -157,13 +157,16 @@ export default function CustomerStorefrontContent() {
       const savedView = localStorage.getItem('chinux_store_view_mode') as StorefrontViewMode;
       if (savedView) setViewMode(savedView);
 
-      // Prioritize merchant's saved storefrontTheme from settings
-      if (prof?.storefrontTheme) {
-        setThemeOverride(prof.storefrontTheme);
-      } else {
-        const savedTheme = localStorage.getItem('chinux_storefront_theme_override') as StorefrontTheme;
-        if (savedTheme) {
-          setThemeOverride(savedTheme);
+      // Prioritize merchant's saved storefrontTheme from settings when viewing own store;
+      // when viewing via shared link (?shop or ?phone), API response sets themeOverride cleanly.
+      if (!paramShop && !paramPhone) {
+        if (prof?.storefrontTheme) {
+          setThemeOverride(prof.storefrontTheme);
+        } else {
+          const savedTheme = localStorage.getItem('chinux_storefront_theme_override') as StorefrontTheme;
+          if (savedTheme) {
+            setThemeOverride(savedTheme);
+          }
         }
       }
     } catch (e) {
@@ -320,8 +323,8 @@ export default function CustomerStorefrontContent() {
   };
 
   const storefrontParams = new URLSearchParams();
-  if (paramShop) storefrontParams.set('shop', paramShop);
-  if (paramPhone) storefrontParams.set('phone', paramPhone);
+  if (paramShop || profile?.businessName) storefrontParams.set('shop', paramShop || profile.businessName);
+  if (paramPhone || profile?.phone) storefrontParams.set('phone', paramPhone || profile.phone);
   const storefrontUrl = `${origin}/store${storefrontParams.toString() ? `?${storefrontParams.toString()}` : ''}`;
 
   // Find or synthesize the featured product from URL params with full null-safety

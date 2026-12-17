@@ -28,7 +28,9 @@ import type {
 
 export default function CustomerIntelligencePage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
+  const [hasAccess, setHasAccess] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const [trialDaysLeft, setTrialDaysLeft] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [summary, setSummary] = useState({
     totalVisitors: 0,
@@ -47,9 +49,15 @@ export default function CustomerIntelligencePage() {
       const prof = storage.getProfile();
       setProfile(prof);
       const subActive = storage.isUserSubscribed();
-      setIsSubscribed(subActive);
+      const trialActive = storage.isTrialActive();
+      const remaining = storage.getTrialDaysRemaining();
+      const unlocked = subActive || trialActive;
 
-      if (!subActive) {
+      setIsSubscribed(subActive);
+      setTrialDaysLeft(remaining);
+      setHasAccess(unlocked);
+
+      if (!unlocked) {
         setIsLoading(false);
         return;
       }
@@ -57,7 +65,7 @@ export default function CustomerIntelligencePage() {
       const params = new URLSearchParams();
       if (prof.phone) params.set('phone', prof.phone);
       if (prof.businessName) params.set('shop', prof.businessName);
-      params.set('tier', prof.subscriptionTier || 'monthly');
+      params.set('tier', subActive ? prof.subscriptionTier || 'monthly' : 'monthly');
 
       fetch(`/api/analytics/merchant?${params.toString()}`)
         .then((res) => res.json())
@@ -93,7 +101,9 @@ export default function CustomerIntelligencePage() {
               Customer Intelligence & Buyer Dwell Time
             </h1>
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-              {profile.subscriptionTier === 'daily'
+              {!isSubscribed && trialDaysLeft > 0
+                ? `Free Trial • ${trialDaysLeft}d left`
+                : profile.subscriptionTier === 'daily'
                 ? 'Daily Pass • 24h Window'
                 : profile.subscriptionTier === 'weekly'
                 ? 'Weekly Pass • 7-Day Window'
@@ -108,7 +118,9 @@ export default function CustomerIntelligencePage() {
             )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Available for your active {profile.subscriptionTier === 'daily' ? 'Daily (24-Hour)' : profile.subscriptionTier === 'weekly' ? 'Weekly (7-Day)' : profile.subscriptionTier === 'yearly' ? 'Yearly (365-Day)' : 'Monthly (30-Day)'} subscription timeframe. See which products buyers viewed longest, engagement scores, and smart suggestions.
+            {!isSubscribed && trialDaysLeft > 0
+              ? `Included free during your ${trialDaysLeft}-day free trial! See which products buyers viewed longest, engagement scores, and smart suggestions.`
+              : `Available for your active ${profile.subscriptionTier === 'daily' ? 'Daily (24-Hour)' : profile.subscriptionTier === 'weekly' ? 'Weekly (7-Day)' : profile.subscriptionTier === 'yearly' ? 'Yearly (365-Day)' : 'Monthly (30-Day)'} subscription timeframe. See which products buyers viewed longest, engagement scores, and smart suggestions.`}
           </p>
         </div>
 
@@ -121,8 +133,8 @@ export default function CustomerIntelligencePage() {
         </Link>
       </div>
 
-      {/* Paid Package Paywall Gate */}
-      {!isSubscribed ? (
+      {/* Paid Package Paywall Gate (Only after Free Trial ends & unsubscribed) */}
+      {!hasAccess ? (
         <div className="relative overflow-hidden rounded-3xl border-2 border-purple-500/40 bg-white dark:bg-navy-900 p-8 sm:p-12 text-center shadow-xl space-y-4">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-purple-600 text-white flex items-center justify-center mx-auto shadow-lg">
             <Lock className="w-8 h-8" />

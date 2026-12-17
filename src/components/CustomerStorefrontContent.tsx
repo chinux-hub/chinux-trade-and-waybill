@@ -68,7 +68,7 @@ export default function CustomerStorefrontContent() {
   const [themeOverride, setThemeOverride] = useState<StorefrontTheme | null>(null);
   const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
   const [copiedStorefront, setCopiedStorefront] = useState(false);
-  const [origin, setOrigin] = useState('https://chinux.ng');
+  const [origin, setOrigin] = useState('');
   const [showQrModal, setShowQrModal] = useState(false);
   const [lightboxProduct, setLightboxProduct] = useState<CatalogProduct | null>(null);
   const [apiBrandLogo, setApiBrandLogo] = useState<string>('');
@@ -959,15 +959,24 @@ export default function CustomerStorefrontContent() {
                     handleOpenLightbox(prod);
                   }}
                   className="relative aspect-square bg-slate-100 dark:bg-slate-950 overflow-hidden group cursor-zoom-in"
-                  title="Tap picture to enlarge"
+                  title="Tap to enlarge"
                 >
                   {prod.videoUrl || prod.mediaType === 'video' ? (
-                    <video
-                      src={prod.videoUrl || prod.imageUrl}
-                      muted
-                      playsInline
-                      className="w-full h-full object-cover"
-                    />
+                    <>
+                      <video
+                        src={prod.videoUrl || prod.imageUrl}
+                        controls
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-indigo-600/90 text-white text-[9px] font-black uppercase flex items-center gap-1 shadow">
+                        <Maximize2 className="w-3 h-3" />
+                        <span>5s Clip</span>
+                      </span>
+                    </>
                   ) : prod.imageUrl ? (
                     <>
                       <img
@@ -1064,9 +1073,18 @@ export default function CustomerStorefrontContent() {
                   <div
                     onClick={() => handleOpenLightbox(prod)}
                     className="w-14 h-14 rounded-xl bg-slate-100 dark:bg-slate-950 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-800 cursor-zoom-in relative group"
-                    title="Tap picture to enlarge"
+                    title="Tap to enlarge"
                   >
-                    {prod.imageUrl ? (
+                    {prod.videoUrl || prod.mediaType === 'video' ? (
+                      <video
+                        src={prod.videoUrl || prod.imageUrl}
+                        muted
+                        loop
+                        playsInline
+                        preload="metadata"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : prod.imageUrl ? (
                       <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-slate-400">
@@ -1136,15 +1154,23 @@ export default function CustomerStorefrontContent() {
                 <div
                   onClick={() => handleOpenLightbox(prod)}
                   className="relative h-56 bg-slate-100 dark:bg-slate-950 overflow-hidden group cursor-zoom-in"
-                  title="Tap picture to enlarge"
+                  title="Tap to enlarge"
                 >
                   {prod.videoUrl || prod.mediaType === 'video' ? (
-                    <video
-                      src={prod.videoUrl || prod.imageUrl}
-                      controls
-                      playsInline
-                      className="w-full h-full object-cover"
-                    />
+                    <>
+                      <video
+                        src={prod.videoUrl || prod.imageUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-indigo-600/90 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm">
+                        <Maximize2 className="w-3 h-3" />
+                        <span>Full Screen</span>
+                      </span>
+                    </>
                   ) : prod.imageUrl ? (
                     <>
                       <img

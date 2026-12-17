@@ -2,13 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Layers, Bell, CheckCircle2, ArrowLeft, Plus, Sparkles, AlertCircle, Share2, Lock, Smartphone, Camera } from 'lucide-react';
+import { Layers, Bell, ArrowLeft, Sparkles, Share2, Lock, Camera, Video } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { CatalogProduct, TraderProfile } from '@/types';
 import { formatNaira } from '@/lib/formatters';
 import { RestockAlarmModal } from '@/components/RestockAlarmModal';
 import { StockBroadcastModal } from '@/components/StockBroadcastModal';
-import { AddStockModal } from '@/components/AddStockModal';
 import { publishStorefrontToCloud } from '@/lib/storefrontSync';
 
 export default function CatalogPage() {
@@ -18,14 +17,27 @@ export default function CatalogPage() {
   const [selectedProductForAlarm, setSelectedProductForAlarm] = useState<CatalogProduct | null>(null);
   const [selectedProductForBroadcast, setSelectedProductForBroadcast] = useState<CatalogProduct | null>(null);
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [policy, setPolicy] = useState(storage.getPolicy());
 
   useEffect(() => {
     setProfile(storage.getProfile());
-    setProducts(storage.getCatalog());
+    const list = storage.getCatalog();
+    setProducts(list);
     setPolicy(storage.getPolicy());
     publishStorefrontToCloud().catch(() => {});
+
+    // Automatically open WhatsApp Broadcast when redirected with ?broadcast=1 or ?broadcast=<id>
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const broadcastParam = sp.get('broadcast');
+      if (broadcastParam) {
+        if (broadcastParam !== '1') {
+          const found = list.find((p) => p.id === broadcastParam);
+          if (found) setSelectedProductForBroadcast(found);
+        }
+        setIsBroadcastOpen(true);
+      }
+    }
   }, []);
 
   const isUnlocked = storage.isStockBroadcastUnlocked();
@@ -50,14 +62,13 @@ export default function CatalogPage() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setIsAddModalOpen(true)}
+          <Link
+            href="/catalog/new"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition-all active:scale-95"
           >
             <Camera className="w-4 h-4" />
             <span>Upload New Stock</span>
-          </button>
+          </Link>
           <Link
             href="/dashboard"
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white"
@@ -114,14 +125,13 @@ export default function CatalogPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(true)}
+            <Link
+              href="/catalog/new"
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5"
             >
               <Camera className="w-4 h-4" />
               <span>Snap / Add Stock</span>
-            </button>
+            </Link>
             <button
               type="button"
               onClick={() => {
@@ -162,7 +172,23 @@ export default function CatalogPage() {
             className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm flex flex-col justify-between"
           >
             <div className="relative h-40 bg-slate-100 dark:bg-navy-950 overflow-hidden">
-              {prod.imageUrl ? (
+              {prod.videoUrl || prod.mediaType === 'video' ? (
+                <>
+                  <video
+                    src={prod.videoUrl || prod.imageUrl}
+                    controls
+                    muted
+                    loop
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-cover bg-black"
+                  />
+                  <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-indigo-600/90 text-white text-[9px] font-black uppercase flex items-center gap-1 shadow">
+                    <Video className="w-2.5 h-2.5" />
+                    <span>5s Video</span>
+                  </span>
+                </>
+              ) : prod.imageUrl ? (
                 <img
                   src={prod.imageUrl}
                   alt={prod.name}
@@ -264,19 +290,6 @@ export default function CatalogPage() {
         onClose={() => {
           setIsBroadcastOpen(false);
           setSelectedProductForBroadcast(null);
-        }}
-      />
-
-      {/* Snap / Upload New Stock Modal */}
-      <AddStockModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onProductAdded={(newProd, triggerBroadcast) => {
-          setProducts(storage.getCatalog());
-          if (triggerBroadcast) {
-            setSelectedProductForBroadcast(newProd);
-            setIsBroadcastOpen(true);
-          }
         }}
       />
     </div>

@@ -60,7 +60,12 @@ export default function RootLayout({
 
     // Connectivity status
     setIsOffline(!navigator.onLine);
-    const handleOnline = () => setIsOffline(false);
+    const handleOnline = () => {
+      setIsOffline(false);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {});
+      }
+    };
     const handleOffline = () => setIsOffline(true);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -73,13 +78,57 @@ export default function RootLayout({
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
 
-    // Register Service Worker for PWA
+    // Register Service Worker for PWA with updateViaCache: 'none' so new updates never serve stale offline builds
+    let hadExistingController = Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller);
+    let isRefreshingFromSw = false;
+
+    const handleControllerChange = () => {
+      if (!hadExistingController) {
+        hadExistingController = true;
+        return;
+      }
+      if (!isRefreshingFromSw) {
+        isRefreshingFromSw = true;
+        window.location.reload();
+      }
+    };
+
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'CHINUX_SW_ACTIVATED' && navigator.onLine) {
+        navigator.serviceWorker.controller?.postMessage({ type: 'REFRESH_OFFLINE_CACHE' });
+      }
+    };
+
     if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+
       navigator.serviceWorker
-        .register('/sw.js')
-        .then((reg) => console.log('Chinux PWA Service Worker Registered:', reg.scope))
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          reg.update().catch(() => {});
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                installing.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+        })
         .catch((err) => console.log('Service Worker registration failed:', err));
     }
+
+    const handleVisibilityUpdate = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityUpdate);
 
     // Listen for global subscription & feedback modal open requests
     const handleOpenSubscription = (e: Event) => {
@@ -109,6 +158,11 @@ export default function RootLayout({
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('chinux-open-subscription', handleOpenSubscription);
       window.removeEventListener('chinux-open-feedback', handleOpenFeedback);
+      document.removeEventListener('visibilitychange', handleVisibilityUpdate);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
       if (timer) clearTimeout(timer);
     };
   }, [isAdminPage, isPublicLanding]);

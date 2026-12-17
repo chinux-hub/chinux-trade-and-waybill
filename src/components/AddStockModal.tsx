@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { Camera, Upload, X, CheckCircle, Sparkles, Image as ImageIcon, AlertCircle } from 'lucide-react';
+import { Camera, Upload, X, CheckCircle, Sparkles, Video, AlertCircle } from 'lucide-react';
 import { CatalogProduct, TraderProfile } from '@/types';
 import { storage } from '@/lib/storage';
 import { scanMediaFileClient } from '@/lib/mediaSecurity';
@@ -17,8 +17,10 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
   const [profile] = useState<TraderProfile>(storage.getProfile());
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const videoCameraInputRef = useRef<HTMLInputElement | null>(null);
   const uploadPromiseRef = useRef<Promise<string | null> | null>(null);
   const uploadedPublicUrlRef = useRef<string>('');
+  const persistentLocalRef = useRef<string>('');
 
   // Form fields
   const [name, setName] = useState('');
@@ -63,14 +65,25 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
     setErrorMsg('');
 
     // Show immediate preview without waiting on cloud upload
+    persistentLocalRef.current = '';
     if (isVideo) {
       const localVideoPreview = URL.createObjectURL(file);
       setImageUrl(localVideoPreview);
+      if (file.size <= 4.5 * 1024 * 1024) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          if (typeof ev.target?.result === 'string') {
+            persistentLocalRef.current = ev.target.result;
+          }
+        };
+        reader.readAsDataURL(file);
+      }
     } else {
       const reader = new FileReader();
       reader.onload = (event) => {
         if (typeof event.target?.result === 'string') {
           setImageUrl(event.target.result);
+          persistentLocalRef.current = event.target.result;
         }
       };
       reader.readAsDataURL(file);
@@ -107,7 +120,7 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
     const rPrice = parseFloat(retailPrice) || Math.round(wPrice * 1.25);
     const count = parseInt(stockCount) || 1;
     const isVideo = mediaType === 'video';
-    const finalUrl = uploadedPublicUrlRef.current || imageUrl || '';
+    const finalUrl = uploadedPublicUrlRef.current || persistentLocalRef.current || imageUrl || '';
     const prodId = 'prod-' + Date.now();
 
     const newProd: CatalogProduct = {
@@ -195,11 +208,21 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
               className="hidden"
             />
 
-            {/* Camera input: triggers camera */}
+            {/* Photo Camera input: strictly image/* so mobile launches Camera directly (never Gallery) */}
             <input
               type="file"
               ref={cameraInputRef}
-              accept="image/*,video/*"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+
+            {/* Video Camera input: strictly video/* so mobile launches Camcorder directly */}
+            <input
+              type="file"
+              ref={videoCameraInputRef}
+              accept="video/*"
               capture="environment"
               onChange={handleFileChange}
               className="hidden"
@@ -244,36 +267,52 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* Option 1: Gallery / Device File Picker */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {/* Option 1: Live Camera Snapshot */}
                 <div
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => cameraInputRef.current?.click()}
                   className="cursor-pointer border-2 border-dashed border-emerald-300 dark:border-emerald-800/80 rounded-2xl p-4 text-center bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors flex flex-col items-center justify-center gap-1.5"
                 >
                   <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/60 rounded-full text-emerald-600">
-                    <Upload className="w-5 h-5" />
-                  </div>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
-                    Choose from Device / Gallery
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    JPG, PNG, WebP or max 5s video clip (auto-verified)
-                  </span>
-                </div>
-
-                {/* Option 2: Live Camera Snapshot */}
-                <div
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="cursor-pointer border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 text-center bg-slate-50/50 dark:bg-navy-950/30 hover:bg-slate-100 dark:hover:bg-navy-900 transition-colors flex flex-col items-center justify-center gap-1.5"
-                >
-                  <div className="p-2.5 bg-slate-100 dark:bg-navy-800 rounded-full text-slate-600 dark:text-slate-300">
                     <Camera className="w-5 h-5" />
                   </div>
                   <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
                     Take Photo with Camera
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    Snap live picture of arrived carton or shelf
+                    Opens camera shutter directly
+                  </span>
+                </div>
+
+                {/* Option 2: Record 5s Video */}
+                <div
+                  onClick={() => videoCameraInputRef.current?.click()}
+                  className="cursor-pointer border-2 border-dashed border-indigo-300 dark:border-indigo-800/80 rounded-2xl p-4 text-center bg-indigo-50/40 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors flex flex-col items-center justify-center gap-1.5"
+                >
+                  <div className="p-2.5 bg-indigo-100 dark:bg-indigo-900/60 rounded-full text-indigo-600">
+                    <Video className="w-5 h-5" />
+                  </div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
+                    Record 5s Video
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Record short clip (max 5s)
+                  </span>
+                </div>
+
+                {/* Option 3: Gallery / Device File Picker */}
+                <div
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="cursor-pointer border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 text-center bg-slate-50/50 dark:bg-navy-950/30 hover:bg-slate-100 dark:hover:bg-navy-900 transition-colors flex flex-col items-center justify-center gap-1.5"
+                >
+                  <div className="p-2.5 bg-slate-100 dark:bg-navy-800 rounded-full text-slate-600 dark:text-slate-300">
+                    <Upload className="w-5 h-5" />
+                  </div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
+                    Choose from Gallery
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    JPG, PNG, WebP or max 5s clip
                   </span>
                 </div>
               </div>

@@ -11,16 +11,16 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let activeSyncPromise: Promise<boolean> | null = null;
 
 export function buildStorefrontShareUrl(
-  origin: string,
+  origin?: string | null,
   profile?: { businessName?: string | null; phone?: string | null }
 ): string {
-  const cleanOrigin = (origin || 'https://chinux.ng').replace(/\/+$/, '');
   const params = new URLSearchParams();
   const businessName = profile?.businessName?.trim();
   const phone = profile?.phone?.trim();
   if (businessName) params.set('shop', businessName);
   if (phone) params.set('phone', phone);
   const qs = params.toString();
+  const cleanOrigin = origin ? origin.replace(/\/+$/, '') : '';
   return `${cleanOrigin}/store${qs ? `?${qs}` : ''}`;
 }
 
@@ -109,6 +109,14 @@ export async function publishStorefrontToCloud(): Promise<boolean> {
               updated.imageUrl = compact;
               catalogChanged = true;
             }
+          }
+        }
+
+        if (updated.videoUrl && updated.videoUrl.startsWith('data:video/')) {
+          const uploadedVideoUrl = await uploadDataUriToPublicCloud(updated.videoUrl, `${updated.id || 'clip'}.mp4`);
+          if (uploadedVideoUrl) {
+            updated.videoUrl = uploadedVideoUrl;
+            catalogChanged = true;
           }
         }
 

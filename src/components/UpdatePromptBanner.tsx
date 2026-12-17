@@ -29,14 +29,23 @@ export const UpdatePromptBanner: React.FC = () => {
     };
   }, []);
 
-  const handleApplyUpdate = () => {
+  const handleApplyUpdate = async () => {
     localStorage.setItem('chinux_client_version', latestVersion);
-    // Clear cache & reload
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then((regs) => {
-        regs.forEach((r) => r.update());
-      });
-    }
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(
+          regs.map(async (r) => {
+            if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' });
+            await r.update().catch(() => {});
+          })
+        );
+      }
+    } catch {}
     window.location.reload();
   };
 

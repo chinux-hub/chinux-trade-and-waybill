@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'No media data provided' }, { status: 400 });
       }
 
-      const matches = base64.match(/^data:([A-Za-z0-9.+/-]+);base64,(.+)$/);
+      const matches = base64.match(/^data:([A-Za-z0-9.+/-]+)(?:;[^,]*)?;base64,(.+)$/);
       let buffer: Buffer;
       let declaredMime = '';
 
@@ -174,6 +174,7 @@ export async function POST(req: NextRequest) {
       success: true,
       publicUrl: pubData.publicUrl,
       path: cleanName,
+      mediaType: scan.kind,
     });
   } catch (err: any) {
     console.error('Upload API handler exception:', err);

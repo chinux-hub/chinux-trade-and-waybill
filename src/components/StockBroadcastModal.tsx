@@ -453,7 +453,7 @@ ${itemsList}
   const apprenticeAllowed = !isApprentice || (profile.permissions.apprenticeCanBroadcastStock ?? true);
   const selectedProducts = catalog.filter((p) => selectedProductIds.includes(p.id));
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://chinux.ng';
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const baseStorefrontUrl = `${origin}/store`;
   const storeParams = new URLSearchParams();
   if (profile.businessName) storeParams.set('shop', profile.businessName);

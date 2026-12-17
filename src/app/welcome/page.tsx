@@ -447,95 +447,97 @@ export default function WelcomePage() {
       </section>
 
       {/* Bottom CTA Banner */}
-      <footer className="max-w-4xl mx-auto px-4 sm:px-6 pt-10 text-center space-y-4">
-        <div className="p-8 rounded-3xl bg-gradient-to-r from-emerald-800 via-teal-900 to-slate-900 border border-emerald-500/30 text-white space-y-4 shadow-2xl card-glow-scroll hover:border-emerald-400/70">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-            <BadgeCheck className="w-4 h-4 text-emerald-400" />
-            <span>Built by Traders, for Traders</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black">Ready to Modernize Your Wholesale Shop?</h2>
-          <p className="text-xs sm:text-sm text-emerald-100 max-w-lg mx-auto leading-relaxed">
-            Join hundreds of wholesale traders in Onitsha Main Market, Nnewi, and Lagos Trade Fair. Start your 30-day free trial right now with zero card required.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            {currentUser ? (
+      <footer className="mt-10 bg-black border-t border-slate-900 py-12">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6">
+          <div className="p-8 rounded-3xl bg-gradient-to-r from-emerald-800 via-teal-900 to-slate-900 border border-emerald-500/30 text-white space-y-4 shadow-2xl card-glow-scroll hover:border-emerald-400/70">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+              <BadgeCheck className="w-4 h-4 text-emerald-400" />
+              <span>Built by Traders, for Traders</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black">Ready to Modernize Your Wholesale Shop?</h2>
+            <p className="text-xs sm:text-sm text-emerald-100 max-w-lg mx-auto leading-relaxed">
+              Join hundreds of wholesale traders in Onitsha Main Market, Nnewi, and Lagos Trade Fair. Start your 30-day free trial right now with zero card required.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {currentUser ? (
+                <Link
+                  href="/dashboard"
+                  className="px-6 py-3.5 bg-white text-emerald-900 font-extrabold rounded-2xl shadow-lg hover:bg-emerald-50 transition-all text-xs sm:text-sm flex items-center gap-2"
+                >
+                  <span>Launch Chinux TradeBill App</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              ) : (
+                <button
+                  onClick={() => setIsAuthOpen(true)}
+                  className="px-6 py-3.5 bg-white text-emerald-900 font-extrabold rounded-2xl shadow-lg hover:bg-emerald-50 transition-all text-xs sm:text-sm flex items-center gap-2"
+                >
+                  <span>Launch Chinux TradeBill App</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+
               <Link
-                href="/dashboard"
-                className="px-6 py-3.5 bg-white text-emerald-900 font-extrabold rounded-2xl shadow-lg hover:bg-emerald-50 transition-all text-xs sm:text-sm flex items-center gap-2"
+                href="/store"
+                className="px-5 py-3.5 bg-slate-900/80 hover:bg-slate-900 text-white border border-white/20 font-bold rounded-2xl transition-all text-xs sm:text-sm"
               >
-                <span>Launch Chinux TradeBill App</span>
-                <ArrowRight className="w-4 h-4" />
+                Preview Customer Storefront
               </Link>
-            ) : (
-              <button
-                onClick={() => setIsAuthOpen(true)}
-                className="px-6 py-3.5 bg-white text-emerald-900 font-extrabold rounded-2xl shadow-lg hover:bg-emerald-50 transition-all text-xs sm:text-sm flex items-center gap-2"
-              >
-                <span>Launch Chinux TradeBill App</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            )}
-
-            <Link
-              href="/store"
-              className="px-5 py-3.5 bg-slate-900/80 hover:bg-slate-900 text-white border border-white/20 font-bold rounded-2xl transition-all text-xs sm:text-sm"
-            >
-              Preview Customer Storefront
-            </Link>
-          </div>
-        </div>
-
-        {/* Dedicated Download / Install App Card at the Bottom of Landing Page */}
-        <div
-          id="download-app"
-          className="p-6 rounded-3xl bg-slate-900 border border-emerald-500/40 text-white flex flex-col sm:flex-row items-center justify-between gap-4 text-left shadow-xl"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0">
-              <Smartphone className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="font-black text-sm sm:text-base">
-                Download Chinux TradeBill App (Android, iPhone & PC)
-              </h3>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Install on your phone for offline waybills, scheduled WhatsApp status alarms, and instant 1-tap access without opening a browser.
-              </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleDownloadApp}
-            className="w-full sm:w-auto px-5 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 shrink-0"
+          {/* Dedicated Download / Install App Card at the Bottom of Landing Page */}
+          <div
+            id="download-app"
+            className="p-6 rounded-3xl bg-zinc-950 border border-emerald-500/40 text-white flex flex-col sm:flex-row items-center justify-between gap-4 text-left shadow-xl"
           >
-            <Download className="w-4 h-4" />
-            <span>{isInstalledSuccess ? 'App Installed!' : 'Download / Install App'}</span>
-          </button>
-        </div>
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0">
+                <Smartphone className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-black text-sm sm:text-base">
+                  Download Chinux TradeBill App (Android, iPhone & PC)
+                </h3>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Install on your phone for offline waybills, scheduled WhatsApp status alarms, and instant 1-tap access without opening a browser.
+                </p>
+              </div>
+            </div>
 
-        {/* About Us & Official Contact Email */}
-        <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 text-left space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h3 className="text-sm font-black text-white uppercase tracking-wider">About Chinux TradeBill</h3>
-            <a
-              href="mailto:chinux.ng@gmail.com"
-              className="text-xs font-bold text-emerald-400 hover:text-emerald-300 hover:underline"
+            <button
+              type="button"
+              onClick={handleDownloadApp}
+              className="w-full sm:w-auto px-5 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 shrink-0"
             >
-              Contact: chinux.ng@gmail.com
-            </a>
+              <Download className="w-4 h-4" />
+              <span>{isInstalledSuccess ? 'App Installed!' : 'Download / Install App'}</span>
+            </button>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Chinux TradeBill is built to give Nigerian wholesale merchants, importers, and distributors full control over their daily trade—combining tamper-proof digital waybills with 4-digit pickup PIN security, Ugwo debt recovery, apprentice privacy locks, and customer storefront intelligence.
+
+          {/* About Us: Chinux Technologies & Official Contact Email (Black Theme) */}
+          <div className="p-6 rounded-3xl bg-black border border-zinc-800 text-left space-y-2.5 shadow-2xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-white uppercase tracking-wider">About Chinux Technologies</h3>
+              <a
+                href="mailto:chinux.ng@gmail.com"
+                className="text-xs font-bold text-emerald-400 hover:text-emerald-300 hover:underline"
+              >
+                Contact: chinux.ng@gmail.com
+              </a>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Chinux Technologies builds digital trade, logistics, and payment verification infrastructure for African wholesale commerce. Through flagship platforms like Chinux TradeBill, we equip Nigerian merchants, importers, and distributors with tamper-proof digital waybills, 4-digit pickup PIN security, Ugwo debt recovery, apprentice privacy controls, and connected online storefronts.
+            </p>
+          </div>
+
+          <p className="text-[11px] text-zinc-500">
+            Chinux Technologies • Anambra & Lagos Wholesale Commerce Infrastructure •{' '}
+            <a href="mailto:chinux.ng@gmail.com" className="text-emerald-400 hover:underline">
+              chinux.ng@gmail.com
+            </a>
           </p>
         </div>
-
-        <p className="text-[11px] text-slate-500">
-          Chinux TradeBill • Anambra & Lagos Interstate Wholesale Operating System •{' '}
-          <a href="mailto:chinux.ng@gmail.com" className="text-emerald-400 hover:underline">
-            chinux.ng@gmail.com
-          </a>
-        </p>
       </footer>
 
       {/* Manual Install Instructions Modal (iOS / Fallback Browsers) */}

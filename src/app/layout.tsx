@@ -140,8 +140,22 @@ export default function RootLayout({
     const handleOpenFeedback = () => {
       setIsFeedbackOpen(true);
     };
+    const handleOpenBank = () => {
+      setIsBankOpen(true);
+    };
+    const handleAiToggleTheme = (e: Event) => {
+      const target = (e as CustomEvent<{ theme?: string }>)?.detail?.theme;
+      const nextTheme = target === 'light' || target === 'dark' ? target : 'dark';
+      setTheme(nextTheme);
+      localStorage.setItem('chinux_theme', nextTheme);
+      if (!isStorePage) {
+        document.documentElement.className = nextTheme;
+      }
+    };
     window.addEventListener('chinux-open-subscription', handleOpenSubscription);
     window.addEventListener('chinux-open-feedback', handleOpenFeedback);
+    window.addEventListener('chinux-open-bank', handleOpenBank);
+    window.addEventListener('chinux-toggle-theme', handleAiToggleTheme);
 
     // Auto-trigger gamified onboarding tutorial for first-time traders
     const hasCompletedTutorial = localStorage.getItem('chinux_onboarding_completed');
@@ -158,6 +172,8 @@ export default function RootLayout({
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('chinux-open-subscription', handleOpenSubscription);
       window.removeEventListener('chinux-open-feedback', handleOpenFeedback);
+      window.removeEventListener('chinux-open-bank', handleOpenBank);
+      window.removeEventListener('chinux-toggle-theme', handleAiToggleTheme);
       document.removeEventListener('visibilitychange', handleVisibilityUpdate);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);

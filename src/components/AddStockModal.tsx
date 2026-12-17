@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { Camera, Upload, X, CheckCircle, Sparkles, Image as ImageIcon, AlertCircle } from 'lucide-react';
 import { CatalogProduct, TraderProfile } from '@/types';
 import { storage } from '@/lib/storage';
+import { scanMediaFileClient } from '@/lib/mediaSecurity';
 
 interface AddStockModalProps {
   isOpen: boolean;
@@ -42,38 +43,47 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
     'Cosmetics & Hair',
   ];
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
 
-    const isVideo = file.type.startsWith('video/');
-    setMediaType(isVideo ? 'video' : 'image');
-
-    if (file.size > (isVideo ? 25 : 8) * 1024 * 1024) {
-      setErrorMsg(isVideo ? 'Video exceeds 25MB limit.' : 'Image size exceeds 8MB. Please choose a smaller photo.');
+    const scan = await scanMediaFileClient(file, { allowVideo: true });
+    if (!scan.safe || !scan.kind) {
+      setErrorMsg(scan.reason || 'File blocked by security scan.');
+      input.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (typeof event.target?.result === 'string') {
-        setImageUrl(event.target.result);
-        setErrorMsg('');
+    const isVideo = scan.kind === 'video';
+    setMediaType(isVideo ? 'video' : 'image');
+    setErrorMsg('');
 
-        // Upload to public storage for WhatsApp & Storefront sharing
-        const formData = new FormData();
-        formData.append('file', file);
-        fetch('/api/upload-image', { method: 'POST', body: formData })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data?.publicUrl) {
-              setImageUrl(data.publicUrl);
-            }
-          })
-          .catch((err) => console.log('Cloud upload fallback:', err));
-      }
-    };
-    reader.readAsDataURL(file);
+    // Show immediate preview without waiting on cloud upload
+    if (isVideo) {
+      const localVideoPreview = URL.createObjectURL(file);
+      setImageUrl(localVideoPreview);
+    } else {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (typeof event.target?.result === 'string') {
+          setImageUrl(event.target.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Upload verified media silently in background for WhatsApp & Storefront sharing
+    const formData = new FormData();
+    formData.append('file', file);
+    fetch('/api/upload-image', { method: 'POST', body: formData })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.publicUrl) {
+          setImageUrl(data.publicUrl);
+        }
+      })
+      .catch((err) => console.log('Cloud upload fallback:', err));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -146,7 +156,7 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
           {/* Photo Upload Area */}
           <div>
             <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Product Photo or Video Clip (Device Gallery or Camera)
+              Product Photo or Short Video Clip (Max 5s Video • Device Gallery or Camera)
             </label>
             
             {/* Gallery input: allows picking files from device gallery or file system */}
@@ -220,7 +230,7 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
                     Choose from Device / Gallery
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    Upload from phone or PC storage (JPEG, PNG, WebP)
+                    JPG, PNG, WebP or max 5s video clip (auto-verified)
                   </span>
                 </div>
 

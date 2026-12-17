@@ -37,8 +37,9 @@ export async function showTradeBillStatusNotification(businessName?: string): Pr
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
 
+  const targetUrl = '/catalog?broadcast=1';
   const title = 'Chinux TradeBill • Post Status Reminder';
-  const body = `Time to showcase ${businessName || 'your wholesale products'} on WhatsApp Status so buyers order today!`;
+  const body = `Tap here to open TradeBill and post ${businessName || 'your wholesale products'} on WhatsApp Status!`;
 
   try {
     if ('serviceWorker' in navigator) {
@@ -49,11 +50,16 @@ export async function showTradeBillStatusNotification(businessName?: string): Pr
           icon: '/chinux-logo.png',
           badge: '/icons/icon-192.png',
           tag: 'chinux-status-alarm',
+          data: { url: targetUrl },
         });
         return;
       }
     }
-    new Notification(title, { body, icon: '/chinux-logo.png' });
+    const notif = new Notification(title, { body, icon: '/chinux-logo.png' });
+    notif.onclick = () => {
+      window.focus();
+      window.location.href = targetUrl;
+    };
   } catch {
     // Fallback cleanly
   }

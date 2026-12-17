@@ -20,12 +20,27 @@ function normalizeKey(str?: string | null): string {
   return str.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function sanitizeSafeMediaUrl(url: unknown): string {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed.slice(0, 1000);
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 function sanitizeCatalog(rawCatalog: unknown): any[] {
   if (!Array.isArray(rawCatalog)) return [];
-  // Cap catalog snapshot size to 100 items and strip giant inline base64 URIs so DB & edge cache stay fast
+  // Cap catalog snapshot size to 100 items and strip giant/unsafe URIs so DB & edge cache stay safe & fast
   return rawCatalog.slice(0, 100).map((item: any) => {
-    const img = typeof item?.imageUrl === 'string' && !item.imageUrl.startsWith('data:') ? item.imageUrl : '';
-    const vid = typeof item?.videoUrl === 'string' && !item.videoUrl.startsWith('data:') ? item.videoUrl : '';
+    const img = sanitizeSafeMediaUrl(item?.imageUrl);
+    const vid = sanitizeSafeMediaUrl(item?.videoUrl);
     return {
       id: String(item?.id || ''),
       name: String(item?.name || 'Wholesale Stock').slice(0, 120),
@@ -83,7 +98,7 @@ export async function GET(request: NextRequest) {
             businessName: data.business_name || shop || '',
             phone: data.phone || phone || '',
             marketHub: data.market_hub,
-            storefrontTheme: data.storefront_theme || 'light',
+            storefrontTheme: data.storefront_theme || 'dark',
             brandLogoUrl: data.brand_logo_url || '',
             catalog: Array.isArray(data.catalog_snapshot) ? data.catalog_snapshot : [],
             updatedAt: data.updated_at || new Date().toISOString(),
@@ -110,7 +125,7 @@ export async function GET(request: NextRequest) {
           phone: store.phone,
           marketHub: store.marketHub,
           catalog: store.catalog,
-          storefrontTheme: store.storefrontTheme || 'light',
+          storefrontTheme: store.storefrontTheme || 'dark',
           brandLogoUrl: store.brandLogoUrl || '',
           updatedAt: store.updatedAt,
         },
@@ -162,7 +177,9 @@ export async function POST(request: NextRequest) {
     const cleanCatalog = sanitizeCatalog(catalog);
     const safeLogo =
       typeof brandLogoUrl === 'string' &&
-      (brandLogoUrl.startsWith('http') || (brandLogoUrl.startsWith('data:image/') && brandLogoUrl.length <= 200_000))
+      (sanitizeSafeMediaUrl(brandLogoUrl) !== '' ||
+        (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(brandLogoUrl) &&
+          brandLogoUrl.length <= 200_000))
         ? brandLogoUrl
         : '';
 
@@ -172,7 +189,7 @@ export async function POST(request: NextRequest) {
       phone: String(phone || '').slice(0, 30),
       marketHub: String(marketHub || 'Onitsha Main Market').slice(0, 120),
       catalog: cleanCatalog,
-      storefrontTheme: allowedThemes.includes(storefrontTheme) ? storefrontTheme : 'light',
+      storefrontTheme: allowedThemes.includes(storefrontTheme) ? storefrontTheme : 'dark',
       brandLogoUrl: safeLogo,
       updatedAt: new Date().toISOString(),
     };

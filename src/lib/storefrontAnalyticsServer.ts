@@ -182,5 +182,106 @@ export function aggregateMerchantEvents(events: StorefrontEventInput[]) {
     products,
     categories,
     dailyTrend,
+    suggestions: generateTraderSuggestions(products, categories, totalDwellSeconds),
   };
+}
+
+export interface TraderSuggestion {
+  id: string;
+  priority: 'high' | 'medium' | 'tip';
+  title: string;
+  detail: string;
+  actionLabel: string;
+  actionHref: string;
+}
+
+export function generateTraderSuggestions(
+  products: ProductEngagementRow[],
+  categories: CategoryAttentionRow[],
+  totalDwellSeconds: number
+): TraderSuggestion[] {
+  const suggestions: TraderSuggestion[] = [];
+
+  if (products.length === 0) {
+    suggestions.push({
+      id: 'no-traffic',
+      priority: 'tip',
+      title: 'Start Collecting Buyer Attention Data',
+      detail:
+        'Share your Storefront link or print your Shop QR Poster on WhatsApp Status so Chinux can track which goods buyers linger on longest.',
+      actionLabel: 'Broadcast Stock Now',
+      actionHref: '/catalog',
+    });
+    return suggestions;
+  }
+
+  // 1. High dwell / interest but zero WhatsApp orders yet -> Conversion opportunity
+  const highInterestNoOrder = products.find(
+    (p) => (p.totalDwellSeconds >= 20 || p.views + p.clicks >= 3) && p.whatsappOrders === 0
+  );
+  if (highInterestNoOrder) {
+    suggestions.push({
+      id: 'convert-high-dwell',
+      priority: 'high',
+      title: `High Interest on "${highInterestNoOrder.productName}" Without Orders`,
+      detail: `Buyers spent ${highInterestNoOrder.totalDwellSeconds}s viewing this item (${highInterestNoOrder.views + highInterestNoOrder.clicks} taps) without tapping Order. Try clarifying carton quantity, adding a short product video, or running a limited-time wholesale discount.`,
+      actionLabel: 'Update Product / Post Flyer',
+      actionHref: '/catalog',
+    });
+  }
+
+  // 2. Top converting product -> Push harder on WhatsApp Status
+  const topSeller = [...products].sort((a, b) => b.whatsappOrders - a.whatsappOrders)[0];
+  if (topSeller && topSeller.whatsappOrders > 0) {
+    suggestions.push({
+      id: 'promote-winner',
+      priority: 'high',
+      title: `Double Down on "${topSeller.productName}"`,
+      detail: `This item is leading with ${topSeller.whatsappOrders} WhatsApp order tap${topSeller.whatsappOrders === 1 ? '' : 's'} and ${topSeller.totalDwellSeconds}s total viewing time. Feature it as Slide #1 in your next WhatsApp Status broadcast and verify stock count stays high.`,
+      actionLabel: 'Feature in Broadcast',
+      actionHref: '/catalog',
+    });
+  }
+
+  // 3. Top engaged category -> Restock signal
+  const topCat = categories[0];
+  if (topCat) {
+    suggestions.push({
+      id: 'restock-category',
+      priority: 'medium',
+      title: `"${topCat.category}" Has the Highest Buyer Attention`,
+      detail: `${topCat.category} leads your storefront with ${topCat.views + topCat.clicks} interactions and ${Math.round(topCat.totalDwellSeconds / 60)}m ${topCat.totalDwellSeconds % 60}s buyer viewing time. Consider restocking fresh varieties in this category.`,
+      actionLabel: 'Add Stock in Category',
+      actionHref: '/catalog',
+    });
+  }
+
+  // 4. Low dwell item -> Needs better visuals or pricing clarity
+  const lowDwellItem = products.find(
+    (p) => p.views + p.clicks >= 2 && p.avgDwellSeconds < 8 && p.whatsappOrders === 0
+  );
+  if (lowDwellItem && lowDwellItem.productId !== highInterestNoOrder?.productId) {
+    suggestions.push({
+      id: 'improve-visuals',
+      priority: 'tip',
+      title: `Boost Visual Appeal on "${lowDwellItem.productName}"`,
+      detail: `Visitors leave "${lowDwellItem.productName}" quickly (avg ${lowDwellItem.avgDwellSeconds}s). Uploading a brighter photo or 10-second unboxing video typically increases buyer dwell time.`,
+      actionLabel: 'Edit Stock Media',
+      actionHref: '/catalog',
+    });
+  }
+
+  if (totalDwellSeconds > 0 && suggestions.length === 0) {
+    suggestions.push({
+      id: 'keep-posting',
+      priority: 'tip',
+      title: 'Steady Storefront Momentum',
+      detail:
+        'Buyers are actively browsing your catalog. Keep posting daily status flyers with your storefront QR link to convert views into waybill orders.',
+      actionLabel: 'Open Broadcast Studio',
+      actionHref: '/catalog',
+    });
+  }
+
+  return suggestions;
 }

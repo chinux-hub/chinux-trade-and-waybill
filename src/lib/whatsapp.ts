@@ -47,7 +47,9 @@ export function generateWaybillBuyerMessage(waybill: Waybill, profile: TraderPro
     `Thank you for doing business with us!`;
 }
 
-export function generateWaybillDriverMessage(waybill: Waybill, profile: TraderProfile): string {
+export function generateWaybillDriverMessage(waybill: Waybill, profile: TraderProfile, originUrl?: string): string {
+  const base = originUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://chinux-tradebill.vercel.app');
+  const waybillUrl = `${base}/waybill/${waybill.id}`;
   return `🚚 *CHINUX DISPATCH MANIFEST*\n` +
     `Driver: *${waybill.driverName}* (${waybill.vehicleNumber || 'Vehicle'})\n` +
     `Park: *${waybill.parkName}*\n\n` +
@@ -56,10 +58,13 @@ export function generateWaybillDriverMessage(waybill: Waybill, profile: TraderPr
     `Destination: *${waybill.destinationCity}*\n` +
     `Cartons: *${waybill.cartonCount} cartons*\n` +
     `Waybill No: *${waybill.waybillNumber}*\n\n` +
-    `⚠️ *IMPORTANT:* Do not release this cargo to anyone unless they confirm the correct 4-digit Pickup PIN!`;
+    `⚠️ *IMPORTANT:* Do not release this cargo to anyone unless they confirm the correct 4-digit Pickup PIN!\n\n` +
+    `🔗 *Open Waybill in Chinux App:*\n${waybillUrl}`;
 }
 
-export function generateUgwoReminderPolite(waybill: Waybill, profile: TraderProfile): string {
+export function generateUgwoReminderPolite(waybill: Waybill, profile: TraderProfile, originUrl?: string): string {
+  const base = originUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://chinux-tradebill.vercel.app');
+  const waybillUrl = `${base}/waybill/${waybill.id}`;
   return `Greetings *${waybill.customerName}*,\n\n` +
     `This is a friendly reminder from *${profile.businessName}* regarding your outstanding balance for Waybill *${waybill.waybillNumber}*.\n\n` +
     `💰 *Balance Owed:* *${formatNaira(waybill.ugwoBalance)}*\n` +
@@ -68,20 +73,26 @@ export function generateUgwoReminderPolite(waybill: Waybill, profile: TraderProf
     `🏦 *Bank:* ${profile.bankName}\n` +
     `🔢 *Account No:* ${profile.accountNumber}\n` +
     `👤 *Account Name:* ${profile.accountName}\n\n` +
+    `🔗 *View Waybill & Balance in Chinux App:*\n${waybillUrl}\n\n` +
     `Once transferred, please reply with your payment proof so we can update your ledger balance. Thank you!`;
 }
 
-export function generateUgwoReminderPidgin(waybill: Waybill, profile: TraderProfile): string {
+export function generateUgwoReminderPidgin(waybill: Waybill, profile: TraderProfile, originUrl?: string): string {
+  const base = originUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://chinux-tradebill.vercel.app');
+  const waybillUrl = `${base}/waybill/${waybill.id}`;
   return `Nna/Madam *${waybill.customerName}*, good day!\n\n` +
     `How business dey go? Quick reminder from *${profile.businessName}* on your balance of *${formatNaira(waybill.ugwoBalance)}* for Waybill *${waybill.waybillNumber}*.\n\n` +
     `Abeg make you help us sort am into our account:\n` +
     `🏦 *Bank:* ${profile.bankName}\n` +
     `🔢 *Acc No:* ${profile.accountNumber}\n` +
     `👤 *Name:* ${profile.accountName}\n\n` +
+    `🔗 *Check your Waybill for Chinux App:*\n${waybillUrl}\n\n` +
     `God bless your business as you pay!`;
 }
 
-export function generatePaymentReceiptMessage(waybill: Waybill, profile: TraderProfile, amountPaid: number): string {
+export function generatePaymentReceiptMessage(waybill: Waybill, profile: TraderProfile, amountPaid: number, originUrl?: string): string {
+  const base = originUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://chinux-tradebill.vercel.app');
+  const waybillUrl = `${base}/waybill/${waybill.id}`;
   return `✅ *PAYMENT CONFIRMED & CLEARED*\n` +
     `Customer: *${waybill.customerName}*\n` +
     `Merchant: *${profile.businessName}*\n` +
@@ -89,5 +100,6 @@ export function generatePaymentReceiptMessage(waybill: Waybill, profile: TraderP
     `💵 *Amount Received:* ${formatNaira(amountPaid)}\n` +
     `📊 *Remaining Balance:* ${formatNaira(waybill.ugwoBalance)}\n` +
     `Status: ${waybill.ugwoBalance <= 0 ? '🎉 FULLY PAID (CLEARED)' : 'PARTIALLY PAID'}\n\n` +
+    `🔗 *View Updated Receipt in Chinux App:*\n${waybillUrl}\n\n` +
     `Thank you for your prompt payment!`;
 }

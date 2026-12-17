@@ -24,6 +24,7 @@ import {
   Smartphone,
   ArrowRight,
   Activity,
+  MessageSquare,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { Waybill, TraderProfile, SalesLog } from '@/types';
@@ -138,7 +139,7 @@ export default function DashboardPage() {
               className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl transition-all flex items-center gap-1"
             >
               <BarChart3 className="w-4 h-4" />
-              <span>Stats Graph</span>
+              <span>Stats Chart</span>
             </Link>
             <Link
               href="/intelligence"
@@ -147,6 +148,14 @@ export default function DashboardPage() {
               <Activity className="w-4 h-4" />
               <span>Customer Intelligence</span>
             </Link>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('chinux-open-feedback'))}
+              className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl transition-all flex items-center gap-1"
+            >
+              <MessageSquare className="w-4 h-4 text-emerald-300" />
+              <span>Feedback</span>
+            </button>
           </div>
         </div>
 
@@ -198,7 +207,7 @@ export default function DashboardPage() {
                 storage.dismissStatusReminderForToday();
                 setIsReminderDismissed(true);
               }}
-              className="px-3 py-2.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-xl text-xs font-bold transition-all"
+              className="px-3 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
               title="Dismiss reminder until tomorrow"
             >
               Dismiss

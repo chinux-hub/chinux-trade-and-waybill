@@ -398,9 +398,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-blue-600" />
-                    <span>Bank Reconciliations (Open Banking)</span>
+                    <span>Bank Auto-Reconciliation</span>
                   </div>
-                  <span className="text-[10px] text-emerald-500 font-bold">{isBankConnected ? 'Active' : 'Setup'}</span>
+                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500">
+                    Coming Soon
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    onOpenFeedback();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold"
+                >
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Send Feedback to Admin</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Open</span>
                 </button>
 
                 <button

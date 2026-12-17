@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Check, Zap, Shield, Crown, Building2, CreditCard, AlertCircle } from 'lucide-react';
+import { X, Sparkles, Check, Zap, Shield, Crown, Building2, CreditCard, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { formatNaira } from '@/lib/formatters';
 
@@ -18,11 +18,17 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   reason,
   initialTier,
 }) => {
-  const [selectedTier, setSelectedTier] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>(initialTier || 'weekly');
+  const [selectedTier, setSelectedTier] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>(initialTier || 'monthly');
+  const [showOtherPlans, setShowOtherPlans] = useState<boolean>(
+    initialTier === 'daily' || initialTier === 'weekly'
+  );
 
   useEffect(() => {
     if (isOpen && initialTier) {
       setSelectedTier(initialTier);
+      if (initialTier === 'daily' || initialTier === 'weekly') {
+        setShowOtherPlans(true);
+      }
     }
   }, [isOpen, initialTier]);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -240,47 +246,115 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Plan Selector (Daily ₦200, Weekly ₦1,000, Monthly ₦3,500, Yearly ₦35,000) */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {(
-                [
-                  { id: 'daily', name: 'Daily Pass', price: dailyPrice, unit: '/ day', sub: '24-hour market pass' },
-                  { id: 'weekly', name: 'Weekly Pass', price: weeklyPrice, unit: '/ week', sub: '7 days full access', badge: 'Popular' },
-                  { id: 'monthly', name: 'Monthly Plan', price: monthlyPrice, unit: '/ month', sub: '30 days unlimited' },
-                  { id: 'yearly', name: 'Yearly Plan', price: yearlyPrice, unit: '/ year', sub: '2 months free', badge: 'Best Value' },
-                ] as const
-              ).map((plan) => (
-                <div
-                  key={plan.id}
-                  onClick={() => setSelectedTier(plan.id)}
-                  className={`p-3.5 rounded-2xl border cursor-pointer transition-all space-y-1 relative overflow-hidden ${
-                    selectedTier === plan.id
-                      ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 shadow-sm ring-1 ring-emerald-500/40'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950'
-                  }`}
-                >
-                  {'badge' in plan && plan.badge && (
-                    <span className="absolute top-0 right-0 bg-amber-500 text-slate-900 text-[8px] font-black uppercase px-2 py-0.5 rounded-bl-lg">
-                      {plan.badge}
-                    </span>
-                  )}
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-slate-900 dark:text-white">{plan.name}</span>
-                    <input
-                      type="radio"
-                      checked={selectedTier === plan.id}
-                      onChange={() => setSelectedTier(plan.id)}
-                      className="accent-emerald-600"
-                    />
-                  </div>
-                  <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
-                    {formatNaira(plan.price)}
-                    <span className="text-[10px] text-slate-400 font-normal"> {plan.unit}</span>
-                  </div>
-                  <span className="text-[10px] text-slate-500 block">{plan.sub}</span>
+          <div className="space-y-3.5">
+            {/* Primary Plans: Monthly & Yearly */}
+            <div className="grid grid-cols-2 gap-3">
+              {/* Monthly Plan */}
+              <div
+                onClick={() => setSelectedTier('monthly')}
+                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-1 ${
+                  selectedTier === 'monthly'
+                    ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 shadow-sm ring-1 ring-emerald-500/40'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950'
+                }`}
+              >
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-slate-900 dark:text-white">Monthly Plan</span>
+                  <input
+                    type="radio"
+                    checked={selectedTier === 'monthly'}
+                    onChange={() => setSelectedTier('monthly')}
+                    className="accent-emerald-600"
+                  />
                 </div>
-              ))}
+                <div className="text-lg font-black text-slate-900 dark:text-white">
+                  {formatNaira(monthlyPrice)}
+                  <span className="text-[10px] text-slate-400 font-normal"> / month</span>
+                </div>
+                <span className="text-[10px] text-slate-500 block">Billed monthly via Paystack</span>
+              </div>
+
+              {/* Yearly Plan (Best Value) */}
+              <div
+                onClick={() => setSelectedTier('yearly')}
+                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-1 relative overflow-hidden ${
+                  selectedTier === 'yearly'
+                    ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 shadow-sm ring-1 ring-emerald-500/40'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950'
+                }`}
+              >
+                <span className="absolute top-0 right-0 bg-amber-500 text-slate-900 text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg">
+                  Save ₦7,000
+                </span>
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-slate-900 dark:text-white">Yearly Plan</span>
+                  <input
+                    type="radio"
+                    checked={selectedTier === 'yearly'}
+                    onChange={() => setSelectedTier('yearly')}
+                    className="accent-emerald-600"
+                  />
+                </div>
+                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                  {formatNaira(yearlyPrice)}
+                  <span className="text-[10px] text-slate-400 font-normal"> / year</span>
+                </div>
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">
+                  2 Months Free Included
+                </span>
+              </div>
+            </div>
+
+            {/* Collapsible "Other Plans" section for Daily & Weekly passes */}
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-navy-950/60 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowOtherPlans((prev) => !prev)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-navy-900/60 transition-colors"
+              >
+                <span>Other Plans (Daily ₦{dailyPrice} &amp; Weekly ₦{weeklyPrice.toLocaleString()})</span>
+                {showOtherPlans ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+
+              {showOtherPlans && (
+                <div className="grid grid-cols-2 gap-2.5 p-3 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                  {(
+                    [
+                      { id: 'daily', name: 'Daily Pass', price: dailyPrice, unit: '/ day', sub: '24-hour market pass' },
+                      { id: 'weekly', name: 'Weekly Pass', price: weeklyPrice, unit: '/ week', sub: '7 days full access' },
+                    ] as const
+                  ).map((plan) => (
+                    <div
+                      key={plan.id}
+                      onClick={() => setSelectedTier(plan.id)}
+                      className={`p-3 rounded-xl border cursor-pointer transition-all space-y-1 ${
+                        selectedTier === plan.id
+                          ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 shadow-sm ring-1 ring-emerald-500/40'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-navy-900'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-slate-900 dark:text-white">{plan.name}</span>
+                        <input
+                          type="radio"
+                          checked={selectedTier === plan.id}
+                          onChange={() => setSelectedTier(plan.id)}
+                          className="accent-emerald-600"
+                        />
+                      </div>
+                      <div className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                        {formatNaira(plan.price)}
+                        <span className="text-[10px] text-slate-400 font-normal"> {plan.unit}</span>
+                      </div>
+                      <span className="text-[10px] text-slate-500 block">{plan.sub}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Features List */}
@@ -291,23 +365,32 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               <ul className="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Customer Intelligence & Dwell-Time Graphs</strong> (see what buyers view longest)</span>
+                  <span><strong>Customer Intelligence &amp; Dwell-Time Graphs</strong> (smart buyer insights)</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Unlimited Interstate Digital Waybills</strong> & 4-digit pickup PINs</span>
+                  <span><strong>Unlimited Interstate Digital Waybills</strong> &amp; 4-digit pickup PINs</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Unlimited 1-Click WhatsApp Ugwo Reminders</strong> (English & Pidgin)</span>
+                  <span><strong>Unlimited 1-Click WhatsApp Ugwo Reminders</strong> (English &amp; Pidgin)</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Unblurred WhatsApp Stock Broadcasts</strong> & Status Flyer Posting</span>
+                  <span><strong>Unblurred WhatsApp Stock Broadcasts</strong> &amp; Status Flyer Posting</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Multi-Apprentice Access</strong> & Direct Bank Reconciliation</span>
+                  <span><strong>Multi-Apprentice Access</strong> with masked cost &amp; profit privacy</span>
+                </li>
+                <li className="flex items-center gap-2 text-slate-400">
+                  <Check className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                  <span>
+                    <strong>Auto Bank Transfer Reconciliation</strong>{' '}
+                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 ml-1">
+                      Coming Soon
+                    </span>
+                  </span>
                 </li>
               </ul>
             </div>

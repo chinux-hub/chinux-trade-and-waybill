@@ -23,6 +23,7 @@ import type {
   CategoryAttentionRow,
   DailyEngagementPoint,
   ProductEngagementRow,
+  TraderSuggestion,
 } from '@/lib/storefrontAnalyticsServer';
 
 export default function CustomerIntelligencePage() {
@@ -39,6 +40,7 @@ export default function CustomerIntelligencePage() {
   const [products, setProducts] = useState<ProductEngagementRow[]>([]);
   const [categories, setCategories] = useState<CategoryAttentionRow[]>([]);
   const [dailyTrend, setDailyTrend] = useState<DailyEngagementPoint[]>([]);
+  const [suggestions, setSuggestions] = useState<TraderSuggestion[]>([]);
 
   useEffect(() => {
     const load = () => {
@@ -64,6 +66,7 @@ export default function CustomerIntelligencePage() {
             setProducts(Array.isArray(data.products) ? data.products : []);
             setCategories(Array.isArray(data.categories) ? data.categories : []);
             setDailyTrend(Array.isArray(data.dailyTrend) ? data.dailyTrend : []);
+            setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
           }
         })
         .catch(() => {})
@@ -241,6 +244,62 @@ export default function CustomerIntelligencePage() {
             </div>
           ) : (
             <>
+              {/* Smart Trader Suggestions Based on Collected Data */}
+              {suggestions.length > 0 && (
+                <div className="p-5 rounded-3xl bg-gradient-to-br from-emerald-950/90 via-slate-900 to-purple-950/70 border border-emerald-500/40 text-white space-y-3 shadow-lg">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-black text-sm">
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      <span>Smart Business Suggestions (Based on Buyer Data)</span>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      {suggestions.length} Insight{suggestions.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {suggestions.map((s) => (
+                      <div
+                        key={s.id}
+                        className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2 flex flex-col justify-between"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                s.priority === 'high'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                  : s.priority === 'medium'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                  : 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                              }`}
+                            >
+                              {s.priority === 'high'
+                                ? 'High Impact'
+                                : s.priority === 'medium'
+                                ? 'Restock Signal'
+                                : 'Pro Tip'}
+                            </span>
+                          </div>
+                          <h3 className="font-extrabold text-xs sm:text-sm text-white">
+                            {s.title}
+                          </h3>
+                          <p className="text-[11px] text-slate-300 leading-relaxed">
+                            {s.detail}
+                          </p>
+                        </div>
+                        <Link
+                          href={s.actionHref}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 pt-1"
+                        >
+                          <span>{s.actionLabel} →</span>
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Interactive Graphs */}
               <CustomerIntelligenceChart products={products} dailyTrend={dailyTrend} />
 

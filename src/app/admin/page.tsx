@@ -78,6 +78,14 @@ export default function SuperAdminPage() {
       totalWhatsappOrders: number;
       totalDwellSeconds: number;
     };
+    sectionUsage?: Array<{
+      section: string;
+      label: string;
+      visits: number;
+      totalSeconds: number;
+      avgSeconds: number;
+      uniqueUsers: number;
+    }>;
   } | null>(null);
 
   useEffect(() => {
@@ -95,13 +103,30 @@ export default function SuperAdminPage() {
 
   const loadAdminData = () => {
     setPolicy(storage.getPolicy());
-    setFeedbacks(storage.getFeedbacks());
+    const localFbs = storage.getFeedbacks();
+    setFeedbacks(localFbs);
     setWaybills(storage.getWaybills());
     setRegistrationLogs(storage.getPlatformRegistrationLogs());
     fetch('/api/admin/analytics')
       .then((res) => res.json())
       .then((data) => {
         if (data?.success) setCloudAnalytics(data);
+      })
+      .catch(() => {});
+    fetch('/api/feedback')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.feedbacks)) {
+          const map = new Map<string, FeedbackItem>();
+          [...data.feedbacks, ...localFbs].forEach((f) => {
+            if (!map.has(f.id)) map.set(f.id, f);
+          });
+          setFeedbacks(
+            Array.from(map.values()).sort(
+              (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+            )
+          );
+        }
       })
       .catch(() => {});
   };
@@ -180,8 +205,18 @@ export default function SuperAdminPage() {
   const handleResolveFeedback = (id: string) => {
     const reply = replyTexts[id]?.trim() || 'Thank you! The Chinux Admin team has reviewed your report.';
     storage.resolveFeedback(id, reply);
-    setFeedbacks(storage.getFeedbacks());
+    setFeedbacks((prev) =>
+      prev.map((fb) =>
+        fb.id === id ? { ...fb, status: 'resolved', adminResponse: reply } : fb
+      )
+    );
     setReplyTexts((prev) => ({ ...prev, [id]: '' }));
+
+    fetch('/api/feedback', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, adminResponse: reply }),
+    }).catch(() => {});
   };
 
   const handleDeleteAccount = (id: string, name: string) => {
@@ -490,6 +525,60 @@ export default function SuperAdminPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Average Time Spent by Users per App Section */}
+        <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div className="text-xs font-extrabold text-slate-200">
+              Average Time Spent per App Section (Product Improvement Insights)
+            </div>
+            <span className="text-[10px] text-slate-400">
+              Sorted by highest average session duration
+            </span>
+          </div>
+
+          {!cloudAnalytics?.sectionUsage || cloudAnalytics.sectionUsage.length === 0 ? (
+            <p className="text-xs text-slate-500 py-3">
+              No section dwell telemetry logged yet. As users navigate Dashboard, Waybills, Catalog, Ugwo, and Stats, average durations appear here.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {cloudAnalytics.sectionUsage.map((sec, idx) => {
+                const maxAvg = Math.max(cloudAnalytics.sectionUsage?.[0]?.avgSeconds || 1, 1);
+                const pct = Math.max(8, Math.round((sec.avgSeconds / maxAvg) * 100));
+                const avgLabel =
+                  sec.avgSeconds >= 60
+                    ? `${Math.floor(sec.avgSeconds / 60)}m ${sec.avgSeconds % 60}s avg`
+                    : `${sec.avgSeconds}s avg`;
+                return (
+                  <div
+                    key={sec.section}
+                    className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-bold text-white truncate">
+                        {idx + 1}. {sec.label}
+                      </span>
+                      <span className="font-mono font-bold text-emerald-400 shrink-0">
+                        {avgLabel}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                      <span>{sec.visits} visits • {sec.uniqueUsers} users</span>
+                      <span>Total: {Math.round(sec.totalSeconds / 60)}m {sec.totalSeconds % 60}s</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -873,7 +962,12 @@ export default function SuperAdminPage() {
         </div>
 
         <div className="space-y-3">
-          {feedbacks.map((fb) => (
+          {feedbacks.length === 0 ? (
+            <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 text-center text-xs text-slate-400">
+              No user feedback submitted yet. Feedback sent from anywhere in the Chinux app appears here immediately.
+            </div>
+          ) : (
+            feedbacks.map((fb) => (
             <div
               key={fb.id}
               className={`p-4 rounded-2xl border space-y-3 text-xs ${
@@ -939,7 +1033,8 @@ export default function SuperAdminPage() {
                 </div>
               )}
             </div>
-          ))}
+          ))
+          )}
         </div>
       </div>
     </div>

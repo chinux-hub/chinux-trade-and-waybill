@@ -238,3 +238,35 @@ CREATE INDEX IF NOT EXISTS idx_storefront_events_category ON public.storefront_e
 CREATE INDEX IF NOT EXISTS idx_storefront_events_created_at ON public.storefront_events(created_at DESC);
 
 ALTER TABLE public.storefront_events ENABLE ROW LEVEL SECURITY;
+
+-- 9. App Section Usage & Average Dwell Time (for founder Admin analytics)
+CREATE TABLE IF NOT EXISTS public.app_section_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    section TEXT NOT NULL,
+    visitor_id TEXT NOT NULL,
+    duration_seconds INT DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_section_events_section ON public.app_section_events(section);
+CREATE INDEX IF NOT EXISTS idx_app_section_events_created_at ON public.app_section_events(created_at DESC);
+
+ALTER TABLE public.app_section_events ENABLE ROW LEVEL SECURITY;
+
+-- 10. User Feedback & Admin Resolution Desk (cross-device sync)
+CREATE TABLE IF NOT EXISTS public.feedbacks (
+    id TEXT PRIMARY KEY,
+    user_name TEXT NOT NULL DEFAULT 'Trader',
+    user_phone TEXT DEFAULT '',
+    user_role TEXT DEFAULT 'trader',
+    rating INT DEFAULT 5,
+    category TEXT DEFAULT 'general',
+    message TEXT NOT NULL,
+    status TEXT DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+    admin_response TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedbacks_created_at ON public.feedbacks(created_at DESC);
+
+ALTER TABLE public.feedbacks ENABLE ROW LEVEL SECURITY;

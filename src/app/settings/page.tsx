@@ -7,6 +7,7 @@ import { storage } from '@/lib/storage';
 import { TraderProfile, OgaPermissions, AutoMessagingSettings } from '@/types';
 import { StorefrontQrCard } from '@/components/StorefrontQrCard';
 import { playTradeBillAlarmTone, showTradeBillStatusNotification } from '@/components/StatusAlarmManager';
+import { scanMediaFileClient } from '@/lib/mediaSecurity';
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
@@ -14,6 +15,7 @@ export default function SettingsPage() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [newAlarmTime, setNewAlarmTime] = useState('14:00');
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState('');
 
   useEffect(() => {
     setProfile(storage.getProfile());
@@ -90,8 +92,18 @@ export default function SettingsPage() {
   };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
+
+    setLogoError('');
+    const scan = await scanMediaFileClient(file, { allowVideo: false, maxImageMB: 5 });
+    if (!scan.safe) {
+      setLogoError(scan.reason || 'Logo image rejected by security scan.');
+      input.value = '';
+      return;
+    }
+
     setIsUploadingLogo(true);
     try {
       const formData = new FormData();
@@ -591,12 +603,15 @@ export default function SettingsPage() {
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-navy-950 text-slate-600 dark:text-slate-400'
                 }`}
               >
-                <div className="font-extrabold text-xs flex items-center justify-between">
-                  <span>⚡ Automatic (Recommended)</span>
-                  {messagingSettings.mode === 'auto' && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                <div className="font-extrabold text-xs flex items-center justify-between gap-1">
+                  <span>⚡ Instant Prepare (1-Tap Send)</span>
+                  {messagingSettings.mode === 'auto' && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                  Triggers ready-to-send alerts and manifests instantly upon dispatch and due dates without extra clicks.
+                  Pre-formats alerts &amp; manifests immediately for 1-tap WhatsApp/SMS launch.{' '}
+                  <span className="inline-block px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 font-black uppercase text-[9px]">
+                    Hands-Free Auto Send: Coming Soon
+                  </span>
                 </p>
               </button>
 
@@ -782,6 +797,9 @@ export default function SettingsPage() {
                   onChange={(e) => setProfile({ ...profile, brandLogoUrl: e.target.value })}
                   className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-800 dark:text-slate-200"
                 />
+                {logoError && (
+                  <p className="text-[10px] font-bold text-rose-500 mt-1">{logoError}</p>
+                )}
               </div>
             </div>
           </div>
@@ -791,12 +809,12 @@ export default function SettingsPage() {
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Wholesale Ivory Light Theme (Default) */}
+            {/* Wholesale Ivory Light Theme */}
             <button
               type="button"
               onClick={() => setProfile({ ...profile, storefrontTheme: 'light' })}
               className={`p-3.5 rounded-2xl border text-left transition-all ${
-                (profile.storefrontTheme || 'light') === 'light'
+                profile.storefrontTheme === 'light'
                   ? 'border-emerald-600 bg-white text-slate-900 shadow-md ring-2 ring-emerald-500/30'
                   : 'border-slate-200 dark:border-slate-800 bg-slate-100 text-slate-700 opacity-75 hover:opacity-100'
               }`}
@@ -804,9 +822,9 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-xs flex items-center gap-1.5 text-slate-900">
                   <Sun className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Wholesale Light (Default)</span>
+                  <span>Wholesale Light</span>
                 </span>
-                {(profile.storefrontTheme || 'light') === 'light' && (
+                {profile.storefrontTheme === 'light' && (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 )}
               </div>
@@ -839,12 +857,12 @@ export default function SettingsPage() {
               </p>
             </button>
 
-            {/* Dark Theme */}
+            {/* Dark Theme (Default) */}
             <button
               type="button"
               onClick={() => setProfile({ ...profile, storefrontTheme: 'dark' })}
               className={`p-3.5 rounded-2xl border text-left transition-all ${
-                profile.storefrontTheme === 'dark'
+                (profile.storefrontTheme || 'dark') === 'dark'
                   ? 'border-emerald-500 bg-slate-950 text-white shadow-md ring-2 ring-emerald-500/30'
                   : 'border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-300 opacity-75 hover:opacity-100'
               }`}
@@ -852,9 +870,9 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-xs flex items-center gap-1.5">
                   <Moon className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Onyx Dark</span>
+                  <span>Onyx Dark (Default)</span>
                 </span>
-                {profile.storefrontTheme === 'dark' && (
+                {(profile.storefrontTheme || 'dark') === 'dark' && (
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 )}
               </div>
@@ -943,6 +961,27 @@ export default function SettingsPage() {
               />
             </div>
           </div>
+        </div>
+
+        {/* Send Feedback to Admin Banner */}
+        <div className="p-5 rounded-3xl bg-slate-50 dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-emerald-600" />
+              <span>Need Help or Have a Suggestion?</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Send feedback, feature requests, or bug reports directly to the Chinux Admin team.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('chinux-open-feedback'))}
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 self-start sm:self-auto shrink-0"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Send Feedback to Admin</span>
+          </button>
         </div>
 
         {/* Submit */}

@@ -130,6 +130,7 @@ export interface Waybill {
   createdAt: string;
   dispatchedAt?: string;
   collectedAt?: string;
+  settledAt?: string;
   notes?: string;
 }
 

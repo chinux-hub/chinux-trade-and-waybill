@@ -84,17 +84,26 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
               <Building2 className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                Bank Integration & Open Banking
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                  Bank Integration & Open Banking
+                </h3>
+                <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40">
+                  Coming Soon
+                </span>
+              </div>
               <p className="text-[10px] text-slate-400">
-                Connect your business bank account for automated transaction recording
+                Live automated bank transfer reconciliation is coming soon via Open Banking
               </p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-black dark:hover:text-white">
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-2xl text-[11px] font-semibold">
+          🚧 <strong>Coming Soon:</strong> Automated live bank-transfer reconciliation (Mono / Virtual Accounts) is currently being finalized. Save your settlement account in Settings for WhatsApp transfer reminders meanwhile.
         </div>
 
         {simulatedMessage && (

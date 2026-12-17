@@ -26,10 +26,11 @@ export const UgwoItem: React.FC<UgwoItemProps> = ({ waybill, profile, onPaymentS
 
   const isOverdue = new Date(waybill.dueDate) < new Date();
 
+  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://chinux-tradebill.vercel.app';
   const reminderMessage =
     templateType === 'polite'
-      ? generateUgwoReminderPolite(waybill, profile)
-      : generateUgwoReminderPidgin(waybill, profile);
+      ? generateUgwoReminderPolite(waybill, profile, originUrl)
+      : generateUgwoReminderPidgin(waybill, profile, originUrl);
 
   const whatsappUrl = createWhatsAppLink(waybill.customerPhone, reminderMessage);
   const smsUrl = createSmsLink(waybill.customerPhone, reminderMessage);
@@ -43,7 +44,7 @@ export const UgwoItem: React.FC<UgwoItemProps> = ({ waybill, profile, onPaymentS
 
     // Optionally generate receipt link
     if (updatedWb) {
-      const receiptMsg = generatePaymentReceiptMessage(updatedWb, profile, amount);
+      const receiptMsg = generatePaymentReceiptMessage(updatedWb, profile, amount, originUrl);
       const receiptUrl = createWhatsAppLink(waybill.customerPhone, receiptMsg);
       window.open(receiptUrl, '_blank');
     }

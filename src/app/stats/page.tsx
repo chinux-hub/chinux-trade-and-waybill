@@ -52,6 +52,40 @@ export default function StatsPage() {
   const totalProfit = sales.reduce((acc, curr) => acc + curr.netProfit, 0);
   const avgMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : '0.0';
 
+  // Calculate real Ugwo recovery speed from settled credit waybills (not hardcoded)
+  const auditLogs = storage.getAuditLogs();
+  const settledCreditWaybills = waybills.filter(
+    (wb) => wb.ugwoBalance === 0 && (wb.paymentStatus === 'paid' || wb.settledAt)
+  );
+  const recoveryDurationsDays: number[] = [];
+  settledCreditWaybills.forEach((wb) => {
+    const startMs = new Date(wb.createdAt).getTime();
+    let endMs = wb.settledAt ? new Date(wb.settledAt).getTime() : 0;
+
+    if (!endMs) {
+      const matchingLog = auditLogs.find(
+        (log) =>
+          log.actionType === 'UGWO_SETTLED' &&
+          log.description.includes(wb.waybillNumber)
+      );
+      if (matchingLog) {
+        endMs = new Date(matchingLog.timestamp).getTime();
+      } else if (wb.collectedAt) {
+        endMs = new Date(wb.collectedAt).getTime();
+      }
+    }
+
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+      const days = Math.max(0, (endMs - startMs) / (1000 * 60 * 60 * 24));
+      recoveryDurationsDays.push(days);
+    }
+  });
+
+  const avgRecoveryDays =
+    recoveryDurationsDays.length > 0
+      ? recoveryDurationsDays.reduce((a, b) => a + b, 0) / recoveryDurationsDays.length
+      : null;
+
   return (
     <div className="space-y-6 animate-fadeIn pb-12 max-w-5xl mx-auto">
       {/* Header */}
@@ -59,10 +93,10 @@ export default function StatsPage() {
         <div>
           <h1 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <BarChart3 className="w-6 h-6 text-emerald-600" />
-            Trade Analytics & Performance Graphs
+            Trade Analytics &amp; Stats Chart
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Monitor revenue trends, net profit margins over time, and dispatch completion rates.
+            Switch between Line, Bar, and Pie charts to inspect revenue trends, net profit margins, and dispatch rates.
           </p>
         </div>
 
@@ -112,10 +146,16 @@ export default function StatsPage() {
         <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-1">
           <span className="text-xs font-semibold text-slate-500">Ugwo Recovery Speed</span>
           <div className="text-2xl font-black text-blue-600 dark:text-blue-400">
-            8.2 Days
+            {avgRecoveryDays === null
+              ? 'No settled Ugwo'
+              : avgRecoveryDays < 1
+              ? `${Math.max(1, Math.round(avgRecoveryDays * 24))} hrs`
+              : `${avgRecoveryDays.toFixed(1)} Days`}
           </div>
           <div className="text-[11px] text-slate-400">
-            Average days to settle credit balances
+            {recoveryDurationsDays.length > 0
+              ? `Calculated across ${recoveryDurationsDays.length} settled shipment${recoveryDurationsDays.length === 1 ? '' : 's'}`
+              : 'Updates automatically as credit balances are cleared'}
           </div>
         </div>
       </div>

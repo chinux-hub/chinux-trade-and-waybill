@@ -16,6 +16,7 @@ import { DataExportModal } from '@/components/DataExportModal';
 import { SubscriptionModal } from '@/components/SubscriptionModal';
 import { UpdatePromptBanner } from '@/components/UpdatePromptBanner';
 import { StatusAlarmManager } from '@/components/StatusAlarmManager';
+import { AppUsageTracker } from '@/components/AppUsageTracker';
 import { AuthGuard } from '@/components/AuthGuard';
 import { usePathname } from 'next/navigation';
 
@@ -24,7 +25,7 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [theme, setTheme] = useState('light');
+  const [theme, setTheme] = useState('dark');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
@@ -49,9 +50,9 @@ export default function RootLayout({
   const [dismissOffline, setDismissOffline] = useState(false);
 
   useEffect(() => {
-    // Default application theme is Light (Warm Cream #F8F4EC)
+    // Default application theme is Dark Mode
     const rawTheme = localStorage.getItem('chinux_theme');
-    const savedTheme = rawTheme === 'sunlight' ? 'light' : rawTheme || 'light';
+    const savedTheme = rawTheme === 'sunlight' ? 'light' : rawTheme || 'dark';
     setTheme(savedTheme);
     if (!isStorePage) {
       document.documentElement.className = savedTheme;
@@ -80,14 +81,18 @@ export default function RootLayout({
         .catch((err) => console.log('Service Worker registration failed:', err));
     }
 
-    // Listen for global subscription modal open requests (from Catalog, Intelligence, Logbook, Waybill, Broadcast Studio)
+    // Listen for global subscription & feedback modal open requests
     const handleOpenSubscription = (e: Event) => {
       const customEvt = e as CustomEvent<{ reason?: string; tier?: 'daily' | 'weekly' | 'monthly' | 'yearly' }>;
       setSubscriptionReason(customEvt?.detail?.reason);
       setSubscriptionTier(customEvt?.detail?.tier);
       setIsSubscriptionOpen(true);
     };
+    const handleOpenFeedback = () => {
+      setIsFeedbackOpen(true);
+    };
     window.addEventListener('chinux-open-subscription', handleOpenSubscription);
+    window.addEventListener('chinux-open-feedback', handleOpenFeedback);
 
     // Auto-trigger gamified onboarding tutorial for first-time traders
     const hasCompletedTutorial = localStorage.getItem('chinux_onboarding_completed');
@@ -103,6 +108,7 @@ export default function RootLayout({
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('chinux-open-subscription', handleOpenSubscription);
+      window.removeEventListener('chinux-open-feedback', handleOpenFeedback);
       if (timer) clearTimeout(timer);
     };
   }, [isAdminPage, isPublicLanding]);
@@ -262,6 +268,7 @@ export default function RootLayout({
               }}
             />
             <StatusAlarmManager />
+            <AppUsageTracker />
           </>
         )}
       </body>

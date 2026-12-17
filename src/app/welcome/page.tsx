@@ -365,12 +365,17 @@ export default function WelcomePage() {
 
           {/* Pillar 4: Bank Reconciliations */}
           <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-3 shadow-lg card-glow-scroll hover:border-emerald-500/80 transition-all">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-              <Building2 className="w-5 h-5" />
+            <div className="flex items-center justify-between">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                Coming Soon
+              </span>
             </div>
             <h3 className="font-extrabold text-base text-white">Automated Bank Statement Matching</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Connect your Moniepoint, Zenith, GTBank, or OPay account. Incoming customer transfers are automatically detected, matched to waybills, and logged into your Daily Sales Logbook.
+              Connect your Moniepoint, Zenith, GTBank, or OPay account so incoming customer transfers are detected and reconciled automatically against waybills and your Daily Sales Logbook.
             </p>
           </div>
 
@@ -514,8 +519,27 @@ export default function WelcomePage() {
           </button>
         </div>
 
+        {/* About Us & Official Contact Email */}
+        <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 text-left space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-white uppercase tracking-wider">About Chinux TradeBill</h3>
+            <a
+              href="mailto:chinux.ng@gmail.com"
+              className="text-xs font-bold text-emerald-400 hover:text-emerald-300 hover:underline"
+            >
+              Contact: chinux.ng@gmail.com
+            </a>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Chinux TradeBill is built to give Nigerian wholesale merchants, importers, and distributors full control over their daily trade—combining tamper-proof digital waybills with 4-digit pickup PIN security, Ugwo debt recovery, apprentice privacy locks, and customer storefront intelligence.
+          </p>
+        </div>
+
         <p className="text-[11px] text-slate-500">
-          Chinux TradeBill • Anambra & Lagos Interstate Wholesale Operating System
+          Chinux TradeBill • Anambra & Lagos Interstate Wholesale Operating System •{' '}
+          <a href="mailto:chinux.ng@gmail.com" className="text-emerald-400 hover:underline">
+            chinux.ng@gmail.com
+          </a>
         </p>
       </footer>
 

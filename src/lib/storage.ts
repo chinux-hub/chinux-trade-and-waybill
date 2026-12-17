@@ -54,7 +54,7 @@ const DEFAULT_PROFILE: TraderProfile = {
     statusAlarmTimes: ['08:30'],
     statusAlarmSoundEnabled: true,
   },
-  storefrontTheme: 'light',
+  storefrontTheme: 'dark',
 };
 
 const DEFAULT_POLICY: PlatformPolicy = {
@@ -621,7 +621,7 @@ class StorageManager {
       }
     }
     if (!prof.storefrontTheme) {
-      prof.storefrontTheme = 'light';
+      prof.storefrontTheme = 'dark';
     }
     return prof;
   }
@@ -1147,6 +1147,7 @@ class StorageManager {
           ...wb,
           ugwoBalance: newBalance,
           paymentStatus: paymentStatus as Waybill['paymentStatus'],
+          settledAt: newBalance === 0 ? new Date().toISOString() : wb.settledAt,
         };
         return targetWb;
       }

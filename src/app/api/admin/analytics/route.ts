@@ -6,6 +6,11 @@ import {
   memoryStorefrontEvents,
   StorefrontEventInput,
 } from '@/lib/storefrontAnalyticsServer';
+import {
+  aggregateAppSectionEvents,
+  AppSectionEventInput,
+  memoryAppSectionEvents,
+} from '@/lib/appUsageServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +21,7 @@ export async function GET(req: NextRequest) {
 
   const supabaseAdmin = getSupabaseAdmin();
   let events: StorefrontEventInput[] = [];
+  let sectionEvents: AppSectionEventInput[] = [];
   let totalStorefronts = 0;
   let totalProfiles = 0;
   let totalWaybills = 0;
@@ -31,7 +37,7 @@ export async function GET(req: NextRequest) {
     try {
       const since = new Date(Date.now() - 30 * 86400000).toISOString();
 
-      const [evtRes, storeRes, profRes, wbRes, payRes] = await Promise.all([
+      const [evtRes, storeRes, profRes, wbRes, payRes, secRes] = await Promise.all([
         supabaseAdmin
           .from('storefront_events')
           .select('*')
@@ -42,6 +48,12 @@ export async function GET(req: NextRequest) {
         supabaseAdmin.from('profiles').select('id', { count: 'exact', head: true }),
         supabaseAdmin.from('waybills').select('id', { count: 'exact', head: true }),
         supabaseAdmin.from('payments').select('plan_tier, amount_ngn, status').eq('status', 'success'),
+        supabaseAdmin
+          .from('app_section_events')
+          .select('*')
+          .gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .limit(3000),
       ]);
 
       if (!evtRes.error && Array.isArray(evtRes.data)) {
@@ -53,6 +65,15 @@ export async function GET(req: NextRequest) {
           productName: row.product_name || '',
           category: row.category || 'Wholesale Stock',
           eventType: row.event_type,
+          durationSeconds: Number(row.duration_seconds || 0),
+          createdAt: row.created_at,
+        }));
+      }
+
+      if (!secRes.error && Array.isArray(secRes.data)) {
+        sectionEvents = secRes.data.map((row: any) => ({
+          section: row.section,
+          visitorId: row.visitor_id || 'anon',
           durationSeconds: Number(row.duration_seconds || 0),
           createdAt: row.created_at,
         }));
@@ -78,8 +99,12 @@ export async function GET(req: NextRequest) {
   if (events.length === 0) {
     events = memoryStorefrontEvents;
   }
+  if (sectionEvents.length === 0) {
+    sectionEvents = memoryAppSectionEvents;
+  }
 
   const aggregated = aggregateMerchantEvents(events);
+  const sectionUsage = aggregateAppSectionEvents(sectionEvents);
 
   return NextResponse.json({
     success: true,
@@ -94,5 +119,6 @@ export async function GET(req: NextRequest) {
     topProducts: aggregated.products.slice(0, 10),
     dailyTrend: aggregated.dailyTrend,
     summary: aggregated.summary,
+    sectionUsage,
   });
 }

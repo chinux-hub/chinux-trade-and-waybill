@@ -31,6 +31,7 @@ import {
   QrCode,
   X,
   Heart,
+  Maximize2,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { CatalogProduct, TraderProfile, Waybill, StorefrontTheme, StorefrontViewMode } from '@/types';
@@ -69,6 +70,7 @@ export default function CustomerStorefrontContent() {
   const [copiedStorefront, setCopiedStorefront] = useState(false);
   const [origin, setOrigin] = useState('https://chinux.ng');
   const [showQrModal, setShowQrModal] = useState(false);
+  const [lightboxProduct, setLightboxProduct] = useState<CatalogProduct | null>(null);
   const [apiBrandLogo, setApiBrandLogo] = useState<string>('');
   const visitorIdRef = useRef<string>('anon');
   const dwellStartRef = useRef<number>(Date.now());
@@ -169,7 +171,7 @@ export default function CustomerStorefrontContent() {
     }
   }, []);
 
-  const activeTheme: StorefrontTheme = themeOverride || profile?.storefrontTheme || 'light';
+  const activeTheme: StorefrontTheme = themeOverride || profile?.storefrontTheme || 'dark';
 
   const sendStoreEvent = (
     eventType: 'view' | 'click' | 'whatsapp_order' | 'dwell',
@@ -301,6 +303,13 @@ export default function CustomerStorefrontContent() {
       category: prod.category || 'Wholesale Stock',
     };
     sendStoreEvent('click', activeEngagedRef.current, 0, false);
+  };
+
+  const handleOpenLightbox = (prod: CatalogProduct) => {
+    handleInspectProduct(prod);
+    if (prod.imageUrl || prod.videoUrl) {
+      setLightboxProduct(prod);
+    }
   };
 
   const handleSetViewMode = (mode: StorefrontViewMode) => {
@@ -609,7 +618,11 @@ export default function CustomerStorefrontContent() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
-              <div className="relative h-60 sm:h-72 rounded-2xl overflow-hidden bg-slate-800 border border-slate-700">
+              <div
+                onClick={() => handleOpenLightbox(featuredProduct)}
+                className="relative h-60 sm:h-72 rounded-2xl overflow-hidden bg-slate-800 border border-slate-700 cursor-pointer group"
+                title="Click to view full size"
+              >
                 {featuredProduct.videoUrl || featuredProduct.mediaType === 'video' ? (
                   <video
                     src={featuredProduct.videoUrl || featuredProduct.imageUrl}
@@ -618,11 +631,17 @@ export default function CustomerStorefrontContent() {
                     className="w-full h-full object-cover"
                   />
                 ) : featuredProduct.imageUrl ? (
-                  <img
-                    src={featuredProduct.imageUrl}
-                    alt={featuredProduct.name}
-                    className="w-full h-full object-cover"
-                  />
+                  <>
+                    <img
+                      src={featuredProduct.imageUrl}
+                      alt={featuredProduct.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-black/70 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm">
+                      <Maximize2 className="w-3 h-3" />
+                      <span>Tap to Enlarge</span>
+                    </span>
+                  </>
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm">
                     Photo & Video Preview
@@ -931,7 +950,14 @@ export default function CustomerStorefrontContent() {
                   prod.id === highlightProductId ? 'border-2 border-emerald-500 ring-2 ring-emerald-500/30' : ''
                 }`}
               >
-                <div className="relative aspect-square bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenLightbox(prod);
+                  }}
+                  className="relative aspect-square bg-slate-100 dark:bg-slate-950 overflow-hidden group cursor-zoom-in"
+                  title="Tap picture to enlarge"
+                >
                   {prod.videoUrl || prod.mediaType === 'video' ? (
                     <video
                       src={prod.videoUrl || prod.imageUrl}
@@ -940,11 +966,16 @@ export default function CustomerStorefrontContent() {
                       className="w-full h-full object-cover"
                     />
                   ) : prod.imageUrl ? (
-                    <img
-                      src={prod.imageUrl}
-                      alt={prod.name}
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                    />
+                    <>
+                      <img
+                        src={prod.imageUrl}
+                        alt={prod.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/60 text-white opacity-80 group-hover:opacity-100 transition-opacity">
+                        <Maximize2 className="w-3 h-3" />
+                      </span>
+                    </>
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs">
                       <Layers className="w-6 h-6 opacity-40" />
@@ -1027,9 +1058,13 @@ export default function CustomerStorefrontContent() {
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-14 h-14 rounded-xl bg-slate-100 dark:bg-slate-950 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-800">
+                  <div
+                    onClick={() => handleOpenLightbox(prod)}
+                    className="w-14 h-14 rounded-xl bg-slate-100 dark:bg-slate-950 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-800 cursor-zoom-in relative group"
+                    title="Tap picture to enlarge"
+                  >
                     {prod.imageUrl ? (
-                      <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
+                      <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-slate-400">
                         <Layers className="w-5 h-5 opacity-40" />
@@ -1095,7 +1130,11 @@ export default function CustomerStorefrontContent() {
                   prod.id === highlightProductId ? 'border-2 border-emerald-500 ring-2 ring-emerald-500/30' : ''
                 }`}
               >
-                <div className="relative h-56 bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                <div
+                  onClick={() => handleOpenLightbox(prod)}
+                  className="relative h-56 bg-slate-100 dark:bg-slate-950 overflow-hidden group cursor-zoom-in"
+                  title="Tap picture to enlarge"
+                >
                   {prod.videoUrl || prod.mediaType === 'video' ? (
                     <video
                       src={prod.videoUrl || prod.imageUrl}
@@ -1104,11 +1143,17 @@ export default function CustomerStorefrontContent() {
                       className="w-full h-full object-cover"
                     />
                   ) : prod.imageUrl ? (
-                    <img
-                      src={prod.imageUrl}
-                      alt={prod.name}
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                    />
+                    <>
+                      <img
+                        src={prod.imageUrl}
+                        alt={prod.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-black/65 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm">
+                        <Maximize2 className="w-3 h-3" />
+                        <span>View Full Image</span>
+                      </span>
+                    </>
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs gap-1">
                       <Layers className="w-8 h-8 opacity-40" />
@@ -1255,6 +1300,77 @@ export default function CustomerStorefrontContent() {
           </div>
         </div>
       </div>
+
+      {/* Full-Size Product Image / Media Lightbox Modal */}
+      {lightboxProduct && (
+        <div
+          onClick={() => setLightboxProduct(null)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 backdrop-blur-md p-3 sm:p-6 animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 text-white">
+              <div className="min-w-0 pr-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                  {lightboxProduct.category}
+                </span>
+                <h3 className="font-black text-sm sm:text-base truncate">
+                  {lightboxProduct.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxProduct(null)}
+                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
+                title="Close viewer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 bg-black flex items-center justify-center overflow-hidden p-2 sm:p-4 min-h-[260px]">
+              {lightboxProduct.videoUrl || lightboxProduct.mediaType === 'video' ? (
+                <video
+                  src={lightboxProduct.videoUrl || lightboxProduct.imageUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="max-h-[65vh] w-auto max-w-full rounded-xl object-contain"
+                />
+              ) : lightboxProduct.imageUrl ? (
+                <img
+                  src={lightboxProduct.imageUrl}
+                  alt={lightboxProduct.name}
+                  className="max-h-[65vh] w-auto max-w-full rounded-xl object-contain"
+                />
+              ) : null}
+            </div>
+
+            <div className="px-4 py-3.5 bg-slate-900 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-white">
+              <div>
+                <span className="text-[10px] text-slate-400 block">Wholesale Price</span>
+                <div className="text-lg font-black text-emerald-400">
+                  {formatNaira(lightboxProduct.wholesalePrice)}
+                  <span className="text-xs font-normal text-slate-300"> / carton</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  handleOrderViaWhatsApp(lightboxProduct);
+                  setLightboxProduct(null);
+                }}
+                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-xl shadow-lg flex items-center justify-center gap-2 active:scale-95"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Order This Product on WhatsApp</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Storefront QR Code Modal */}
       {showQrModal && (

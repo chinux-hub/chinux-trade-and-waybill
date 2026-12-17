@@ -38,6 +38,7 @@ import { storage } from '@/lib/storage';
 import { formatNaira } from '@/lib/formatters';
 import { StorefrontQrCard } from '@/components/StorefrontQrCard';
 import { createSmsLink } from '@/lib/whatsapp';
+import { scanMediaFileClient } from '@/lib/mediaSecurity';
 
 export type FlyerTheme = 'emerald' | 'royal_blue' | 'crimson_gold' | 'modern_gold' | 'clean_white';
 
@@ -190,18 +191,36 @@ export function StockBroadcastModal({ product, isOpen, onClose }: StockBroadcast
   // 📱 Device Gallery Organizer States (Photos & Videos)
   const [sourceTab, setSourceTab] = useState<'catalog' | 'gallery'>('catalog');
   const [galleryItems, setGalleryItems] = useState<GalleryMediaItem[]>([]);
+  const [galleryNotice, setGalleryNotice] = useState<string | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   // 🌐 Multi-Channel Social Media Broadcast Mode
   const [socialChannel, setSocialChannel] = useState<'whatsapp' | 'facebook' | 'instagram' | 'tiktok' | 'sms'>('whatsapp');
 
-  const handlePickGalleryFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickGalleryFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const picked = Array.from(files);
+    e.target.value = '';
+    setGalleryNotice(null);
+
+    const results = await Promise.all(
+      picked.map(async (file, idx) => {
+        const scan = await scanMediaFileClient(file, { allowVideo: true });
+        return { file, idx, scan };
+      })
+    );
+
     const newItems: GalleryMediaItem[] = [];
-    Array.from(files).forEach((file, idx) => {
-      const isVideo = file.type.startsWith('video/');
+    const rejectedMessages: string[] = [];
+
+    results.forEach(({ file, idx, scan }) => {
+      if (!scan.safe || !scan.kind) {
+        rejectedMessages.push(`${file.name}: ${scan.reason || 'Blocked by media security scan.'}`);
+        return;
+      }
+
       const previewUrl = URL.createObjectURL(file);
       const cleanName = file.name
         .replace(/\.[^/.]+$/, '')
@@ -212,7 +231,7 @@ export function StockBroadcastModal({ product, isOpen, onClose }: StockBroadcast
         id: 'gal_' + Date.now() + '_' + idx,
         file,
         previewUrl,
-        type: isVideo ? 'video' : 'image',
+        type: scan.kind,
         name: cleanName,
         price: '',
         category: 'Wholesale Stock',
@@ -221,9 +240,15 @@ export function StockBroadcastModal({ product, isOpen, onClose }: StockBroadcast
       });
     });
 
-    setGalleryItems((prev) => [...prev, ...newItems]);
-    setSourceTab('gallery');
-    e.target.value = '';
+    if (rejectedMessages.length > 0) {
+      setGalleryNotice(rejectedMessages[0]);
+    }
+    if (newItems.length > 0) {
+      setGalleryItems((prev) => [...prev, ...newItems]);
+      setSourceTab('gallery');
+    } else if (rejectedMessages.length > 0) {
+      setSourceTab('gallery');
+    }
   };
 
   const handleToggleGalleryItem = (id: string) => {
@@ -255,8 +280,9 @@ export function StockBroadcastModal({ product, isOpen, onClose }: StockBroadcast
     const parsedPrice = item.price ? parseInt(item.price.replace(/\D/g, '') || '0', 10) : 0;
     const actor = profile.activeRole === 'oga' ? 'Oga Chinua' : 'Apprentice Chinedu';
 
+    const newProdId = 'prod-' + Date.now();
     const newProd: CatalogProduct = {
-      id: 'prod-' + Date.now(),
+      id: newProdId,
       name: item.name.trim() || 'Wholesale Stock Item',
       category: item.category || 'Wholesale Stock',
       wholesalePrice: parsedPrice,
@@ -276,6 +302,24 @@ export function StockBroadcastModal({ product, isOpen, onClose }: StockBroadcast
     setGalleryItems((prev) =>
       prev.map((g) => (g.id === item.id ? { ...g, savedToCatalog: true } : g))
     );
+
+    // Sync media silently in background so Storefront & WhatsApp get a durable cloud URL
+    if (item.file && item.previewUrl.startsWith('blob:')) {
+      const formData = new FormData();
+      formData.append('file', item.file);
+      fetch('/api/upload-image', { method: 'POST', body: formData })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.publicUrl) {
+            storage.updateCatalogProduct({
+              ...newProd,
+              ...(isVideo ? { videoUrl: data.publicUrl } : { imageUrl: data.publicUrl }),
+            });
+            setCatalog(storage.getCatalog());
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handleShareGalleryBatchWhatsApp = async () => {
@@ -1592,7 +1636,7 @@ Shop: ${profile.businessName}
                   <span>Phone & Computer Gallery Media</span>
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                  Organize unboxing videos, showroom clips & product photos
+                  Organize short showroom clips (max 5s) & product photos • Auto-verified
                 </span>
               </div>
 
@@ -1608,6 +1652,22 @@ Shop: ${profile.businessName}
               </div>
             </div>
 
+            {galleryNotice && (
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800/80 text-amber-800 dark:text-amber-200 text-[11px] font-semibold flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>{galleryNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGalleryNotice(null)}
+                  className="text-[10px] font-bold underline shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             {/* Empty State / Dropzone */}
             {galleryItems.length === 0 ? (
               <div
@@ -1621,7 +1681,7 @@ Shop: ${profile.businessName}
                   Tap to Choose Photos & Short Videos from Gallery
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  Select container arrivals, shop videos, or carton photos. You can name them, add wholesale prices, and broadcast directly to WhatsApp Status!
+                  Select container arrivals, max 5s shop clips, or carton photos. Media is verified instantly without delay so you can broadcast straight to WhatsApp Status!
                 </p>
               </div>
             ) : (

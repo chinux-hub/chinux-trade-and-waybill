@@ -13,15 +13,23 @@ import {
   FileText,
   Landmark,
   AlertCircle,
+  Link2,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { BankTransaction, ConnectedBank, Waybill } from '@/types';
 import { formatNaira } from '@/lib/formatters';
 import { NIGERIAN_BANKS } from '@/lib/bankingServer';
+import { syncIncomingBankTransfers } from '@/lib/bankAutoSync';
 
 interface BankConnectModalProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+declare global {
+  interface Window {
+    MonoConnect?: any;
+  }
 }
 
 export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onClose }) => {
@@ -35,10 +43,11 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
   });
   const [accountNumber, setAccountNumber] = useState(profile.accountNumber || '');
   const [accountName, setAccountName] = useState(profile.accountName || '');
+  const [monoLinked, setMonoLinked] = useState(false);
 
   const [isVerifyingNuban, setIsVerifyingNuban] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
-  const [isGeneratingDva, setIsGeneratingDva] = useState(false);
+  const [isLaunchingMono, setIsLaunchingMono] = useState(false);
   const [isSyncingCredits, setIsSyncingCredits] = useState(false);
 
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -68,6 +77,9 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
       fetch(`/api/banking/virtual-account?${q.toString()}`)
         .then((r) => r.json())
         .then((d) => {
+          if (d?.account?.provider === 'mono' || d?.account?.monoAccountId) {
+            setMonoLinked(true);
+          }
           if (d?.account?.accountNumber && !storage.getConnectedBank()) {
             const connected = storage.connectBank(
               d.account.bankName,
@@ -106,7 +118,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
         setAccountName(data.accountName);
         setStatusBanner({
           type: 'success',
-          text: `Verified via Nigerian Open Banking: ${data.accountName} (${selectedBankName}).`,
+          text: `Verified existing account: ${data.accountName} (${selectedBankName}).`,
         });
       } else {
         setStatusBanner({
@@ -128,7 +140,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
     e.preventDefault();
     const cleanAcct = accountNumber.replace(/\D/g, '');
     if (cleanAcct.length !== 10 || !accountName.trim()) {
-      setStatusBanner({ type: 'error', text: 'Enter a 10-digit account number and account holder name.' });
+      setStatusBanner({ type: 'error', text: 'Enter your 10-digit account number and account holder name.' });
       return;
     }
 
@@ -155,113 +167,116 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
     setIsConnecting(false);
     setStatusBanner({
       type: 'success',
-      text: `Bank account linked (${selectedBankName} • ${cleanAcct}).`,
+      text: `Existing bank account linked (${selectedBankName} • ${cleanAcct}). Customers continue paying directly to your own account!`,
     });
   };
 
-  const handleGenerateDedicatedVirtualAccount = async () => {
-    setIsGeneratingDva(true);
-    setStatusBanner(null);
-    try {
-      const currentUser = storage.getCurrentUser();
-      const res = await fetch('/api/banking/virtual-account', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          businessName: profile.businessName || 'Chinux Merchant',
-          phone: profile.phone || '',
-          email: currentUser?.email || '',
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data?.success && data?.account) {
-        const connected = storage.connectBank(
-          data.account.bankName,
-          data.account.accountNumber,
-          data.account.accountName
-        );
-        setBank(connected);
-        setStatusBanner({
-          type: 'success',
-          text: `Dedicated Virtual Account Ready: ${data.account.bankName} — ${data.account.accountNumber}. Transfers here settle Ugwo automatically!`,
-        });
-      } else {
-        setStatusBanner({
-          type: 'error',
-          text:
-            data?.error ||
-            'Dedicated Virtual Account requires live Paystack DVA approval. You can link your own NUBAN & use Smart Alert Auto-Reconciler right now.',
-        });
-      }
-    } catch {
+  const loadMonoScript = (): Promise<boolean> => {
+    if (typeof window === 'undefined') return Promise.resolve(false);
+    if (window.MonoConnect) return Promise.resolve(true);
+
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://connect.withmono.com/connect.js';
+      script.async = true;
+      script.onload = () => resolve(Boolean(window.MonoConnect));
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const handleLaunchMonoConnect = async () => {
+    const monoPublicKey = process.env.NEXT_PUBLIC_MONO_PUBLIC_KEY || '';
+    if (!monoPublicKey) {
       setStatusBanner({
         type: 'error',
-        text: 'Could not reach Paystack Virtual Account service.',
+        text: 'Live Mono Read-Only Sync requires NEXT_PUBLIC_MONO_PUBLIC_KEY & MONO_SECRET_KEY in Vercel env settings. Meanwhile, use Verify Name + Match Credit Alert to reconcile payments into your existing bank account.',
       });
-    } finally {
-      setIsGeneratingDva(false);
+      return;
+    }
+
+    setIsLaunchingMono(true);
+    setStatusBanner(null);
+
+    const loaded = await loadMonoScript();
+    if (!loaded || !window.MonoConnect) {
+      setStatusBanner({
+        type: 'error',
+        text: 'Could not load Mono Connect widget. Please check your internet connection.',
+      });
+      setIsLaunchingMono(false);
+      return;
+    }
+
+    try {
+      const connect = new window.MonoConnect({
+        key: monoPublicKey,
+        onSuccess: async (data: { code: string }) => {
+          try {
+            const res = await fetch('/api/banking/transactions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'link_mono',
+                code: data.code,
+                phone: profile.phone || '',
+                shop: profile.businessName || accountName || 'Wholesale Store',
+                bankName: bank?.bankName || selectedBankName,
+                accountNumber: bank?.accountNumber || accountNumber || 'LINKED',
+                accountName: bank?.accountName || accountName || profile.businessName,
+              }),
+            });
+            const json = await res.json();
+            if (res.ok && json?.success) {
+              setMonoLinked(true);
+              if (!bank && accountNumber) {
+                const connected = storage.connectBank(
+                  selectedBankName,
+                  accountNumber,
+                  (accountName || profile.businessName || 'Business Account').toUpperCase()
+                );
+                setBank(connected);
+              }
+              await handleSyncIncomingTransfers();
+              setStatusBanner({
+                type: 'success',
+                text: 'Existing bank linked read-only via Mono Open Banking! Transfers into your account now sync automatically.',
+              });
+            } else {
+              setStatusBanner({
+                type: 'error',
+                text: json?.error || 'Could not finalize Mono Open Banking link.',
+              });
+            }
+          } catch {
+            setStatusBanner({ type: 'error', text: 'Network error linking Mono account.' });
+          } finally {
+            setIsLaunchingMono(false);
+          }
+        },
+        onClose: () => {
+          setIsLaunchingMono(false);
+        },
+      });
+      connect.setup();
+      connect.open();
+    } catch {
+      setIsLaunchingMono(false);
+      setStatusBanner({ type: 'error', text: 'Unable to open Mono Connect widget.' });
     }
   };
 
   const handleSyncIncomingTransfers = async () => {
     setIsSyncingCredits(true);
     setStatusBanner(null);
-    try {
-      const q = new URLSearchParams();
-      if (profile.phone) q.set('phone', profile.phone);
-      if (profile.businessName) q.set('shop', profile.businessName);
-
-      const res = await fetch(`/api/banking/transactions?${q.toString()}`);
-      const data = await res.json();
-      const serverTxs: any[] = Array.isArray(data?.transactions) ? data.transactions : [];
-
-      let newlyReconciled = 0;
-      const syncedRefs: string[] = [];
-
-      for (const item of serverTxs) {
-        if (item.type !== 'credit' || item.amount <= 0) continue;
-        const result = storage.reconcileIncomingBankTransfer({
-          amount: Number(item.amount),
-          senderName: item.senderName || 'Bank Transfer',
-          narration: item.narration || 'Open Banking Transfer',
-          reference: item.reference,
-          waybillNumber: item.matchedWaybillNumber,
-          sourceLabel:
-            item.provider === 'mono' ? 'Mono Open Banking' : 'Paystack Open Banking Webhook',
-        });
-        if (!result.alreadyProcessed) {
-          newlyReconciled += 1;
-          syncedRefs.push(item.reference);
-        }
-      }
-
-      if (syncedRefs.length > 0) {
-        await fetch('/api/banking/transactions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'mark_reconciled',
-            references: syncedRefs,
-            phone: profile.phone,
-            shop: profile.businessName,
-          }),
-        }).catch(() => {});
-      }
-
-      setTransactions(storage.getBankTransactions());
-      setUnpaidWaybills(storage.getWaybills().filter((w) => w.ugwoBalance > 0));
-      setStatusBanner({
-        type: 'success',
-        text:
-          newlyReconciled > 0
-            ? `Synced & auto-reconciled ${newlyReconciled} new bank transfer(s) into Logbook and Ugwo.`
-            : 'All incoming Open Banking webhook credits are already synced and up to date.',
-      });
-    } catch {
-      setStatusBanner({ type: 'error', text: 'Could not sync incoming cloud bank credits.' });
-    } finally {
-      setIsSyncingCredits(false);
-    }
+    const outcome = await syncIncomingBankTransfers(true);
+    setTransactions(storage.getBankTransactions());
+    setUnpaidWaybills(storage.getWaybills().filter((w) => w.ugwoBalance > 0));
+    setStatusBanner({
+      type: 'success',
+      text: outcome.message || 'Checked your bank feed for incoming credits.',
+    });
+    setIsSyncingCredits(false);
   };
 
   const handleParseAndReconcileAlert = async (e: React.FormEvent) => {
@@ -331,6 +346,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
   const handleDisconnect = () => {
     storage.disconnectBank();
     setBank(null);
+    setMonoLinked(false);
     setStatusBanner({ type: 'success', text: 'Bank connection disconnected.' });
   };
 
@@ -349,11 +365,11 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                   Open Banking &amp; Auto-Reconciliation
                 </h3>
                 <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 border border-emerald-500/30">
-                  Live Engine
+                  Existing Account
                 </span>
               </div>
               <p className="text-[10px] text-slate-400">
-                NUBAN account verification, Paystack Virtual Accounts &amp; credit-alert Ugwo matching
+                Keep your own Moniepoint, OPay, GTB or Zenith account — read-only Ugwo matching
               </p>
             </div>
           </div>
@@ -374,7 +390,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
             }`}
           >
             <Landmark className="w-3.5 h-3.5" />
-            <span>Bank Account</span>
+            <span>Your Bank</span>
           </button>
           <button
             type="button"
@@ -419,7 +435,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
           </div>
         )}
 
-        {/* TAB 1: ACCOUNT CONNECTION & NUBAN / DVA */}
+        {/* TAB 1: RETAIN EXISTING BANK ACCOUNT + READ-ONLY MONO SYNC */}
         {activeTab === 'account' && (
           <>
             {bank ? (
@@ -429,7 +445,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     <span className="font-black text-sm">{bank.bankName}</span>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white flex items-center gap-1 shadow-sm">
                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                      Connected &amp; Active
+                      {monoLinked ? 'Mono Read-Only Sync' : 'Existing Account Active'}
                     </span>
                   </div>
                   <div className="text-slate-200 font-mono text-base font-black tracking-wider">
@@ -438,7 +454,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                   <div className="text-slate-300 uppercase text-[10px] font-bold">{bank.accountName}</div>
                   <div className="text-[10px] text-emerald-400 pt-1 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Ready for automatic Logbook sales &amp; Ugwo transfer matching.</span>
+                    <span>Money stays 100% in your own bank account. TradeBill only reads &amp; reconciles credits.</span>
                   </div>
                 </div>
 
@@ -450,17 +466,23 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     className="py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow disabled:opacity-60"
                   >
                     <RefreshCw className={`w-4 h-4 ${isSyncingCredits ? 'animate-spin' : ''}`} />
-                    <span>{isSyncingCredits ? 'Syncing...' : 'Sync Incoming Webhooks'}</span>
+                    <span>{isSyncingCredits ? 'Syncing...' : 'Sync Incoming Credits'}</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={handleGenerateDedicatedVirtualAccount}
-                    disabled={isGeneratingDva}
+                    onClick={handleLaunchMonoConnect}
+                    disabled={isLaunchingMono}
                     className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow disabled:opacity-60"
                   >
-                    <Landmark className="w-4 h-4" />
-                    <span>{isGeneratingDva ? 'Creating...' : 'Paystack Virtual NUBAN'}</span>
+                    <Link2 className="w-4 h-4" />
+                    <span>
+                      {isLaunchingMono
+                        ? 'Opening Mono...'
+                        : monoLinked
+                        ? 'Reconnect Mono Bank'
+                        : 'Enable Live Mono Sync'}
+                    </span>
                   </button>
                 </div>
 
@@ -485,7 +507,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
               <form onSubmit={handleConnect} className="space-y-3">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Select Nigerian Bank
+                    Select Your Existing Nigerian Bank
                   </label>
                   <select
                     value={selectedBankCode}
@@ -502,7 +524,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    10-Digit Business Account Number (NUBAN)
+                    Your 10-Digit Account Number (NUBAN)
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -543,7 +565,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                 <div className="p-3 bg-blue-50 dark:bg-blue-950/60 rounded-xl border border-blue-200 dark:border-blue-900 text-blue-800 dark:text-blue-300 text-[11px] leading-relaxed flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-blue-500" />
                   <span>
-                    <strong>Live Nigerian NUBAN Lookup:</strong> Uses Paystack&apos;s Open Banking name-inquiry API to confirm your business account holder, plus optional Dedicated Virtual Account generation.
+                    <strong>100% Read-Only &amp; Your Existing Account:</strong> Buyers continue transferring directly into your existing bank account. TradeBill never holds your funds.
                   </span>
                 </div>
 
@@ -554,16 +576,16 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     className="py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all"
                   >
                     <Building2 className="w-4 h-4" />
-                    <span>{isConnecting ? 'Linking...' : 'Link Settlement Account'}</span>
+                    <span>{isConnecting ? 'Linking...' : 'Link Existing Account'}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={handleGenerateDedicatedVirtualAccount}
-                    disabled={isGeneratingDva}
+                    onClick={handleLaunchMonoConnect}
+                    disabled={isLaunchingMono}
                     className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all"
                   >
-                    <Landmark className="w-4 h-4" />
-                    <span>{isGeneratingDva ? 'Creating...' : 'Create Virtual NUBAN'}</span>
+                    <Link2 className="w-4 h-4" />
+                    <span>{isLaunchingMono ? 'Opening...' : 'Connect via Mono'}</span>
                   </button>
                 </div>
               </form>
@@ -637,13 +659,13 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                 className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold flex items-center gap-1"
               >
                 <RefreshCw className={`w-3 h-3 ${isSyncingCredits ? 'animate-spin' : ''}`} />
-                <span>Refresh Webhooks</span>
+                <span>Refresh Feed</span>
               </button>
             </div>
 
             {transactions.length === 0 ? (
               <div className="p-6 text-center rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-400">
-                No bank transfers reconciled yet. Link your account, sync webhooks, or paste a bank credit alert.
+                No bank transfers reconciled yet. Link your existing bank account, enable Mono sync, or paste a bank credit alert.
               </div>
             ) : (
               <div className="max-h-64 overflow-y-auto space-y-2 pr-1">

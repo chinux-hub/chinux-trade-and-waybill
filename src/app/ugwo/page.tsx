@@ -7,6 +7,7 @@ import { storage } from '@/lib/storage';
 import { Waybill, TraderProfile } from '@/types';
 import { formatNaira } from '@/lib/formatters';
 import { UgwoItem } from '@/components/UgwoItem';
+import { syncIncomingBankTransfers } from '@/lib/bankAutoSync';
 
 export default function UgwoHubPage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
@@ -21,6 +22,9 @@ export default function UgwoHubPage() {
 
   useEffect(() => {
     refreshData();
+    syncIncomingBankTransfers().then((res) => {
+      if (res.reconciledCount > 0) refreshData();
+    });
   }, []);
 
   const totalOutstanding = waybills.reduce((acc, curr) => acc + curr.ugwoBalance, 0);

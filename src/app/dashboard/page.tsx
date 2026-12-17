@@ -40,6 +40,7 @@ import {
   HabitEvaluation,
 } from '@/lib/habitEngine';
 import { publishStorefrontToCloud } from '@/lib/storefrontSync';
+import { syncIncomingBankTransfers } from '@/lib/bankAutoSync';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -60,6 +61,9 @@ export default function DashboardPage() {
   useEffect(() => {
     refreshData();
     publishStorefrontToCloud().catch(() => {});
+    syncIncomingBankTransfers().then((res) => {
+      if (res.reconciledCount > 0) refreshData();
+    });
 
     // Check 10–15+ day usage pattern to reduce friction for frequent workspaces
     try {

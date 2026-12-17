@@ -383,14 +383,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
                   <span><strong>Multi-Apprentice Access</strong> with masked cost &amp; profit privacy</span>
                 </li>
-                <li className="flex items-center gap-2 text-slate-400">
-                  <Check className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                  <span>
-                    <strong>Auto Bank Transfer Reconciliation</strong>{' '}
-                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 ml-1">
-                      Coming Soon
-                    </span>
-                  </span>
+                <li className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                  <span><strong>Open Banking NUBAN &amp; Auto Bank Reconciliation</strong> (SMS + Webhook Ugwo match)</span>
                 </li>
               </ul>
             </div>

@@ -1059,6 +1059,121 @@ class StorageManager {
     return tx;
   }
 
+  reconcileIncomingBankTransfer(input: {
+    amount: number;
+    senderName: string;
+    narration: string;
+    reference: string;
+    waybillNumber?: string;
+    sourceLabel?: string;
+  }): { tx: BankTransaction; matchedWaybill?: Waybill; alreadyProcessed: boolean } {
+    const existing = this.getBankTransactions();
+    const dup = existing.find((t) => t.reference === input.reference);
+    if (dup) {
+      return { tx: dup, alreadyProcessed: true };
+    }
+
+    const waybills = this.getWaybills().filter((w) => w.ugwoBalance > 0);
+    let matched: Waybill | undefined;
+
+    if (input.waybillNumber) {
+      matched = waybills.find(
+        (w) => w.waybillNumber.toLowerCase() === input.waybillNumber!.toLowerCase()
+      );
+    }
+
+    // Smart matching: 1) sender name overlap + amount fit, 2) exact Ugwo balance match
+    if (!matched) {
+      const senderLower = (input.senderName || '').toLowerCase().trim();
+      const senderTokens = senderLower.split(/\s+/).filter((t) => t.length >= 3);
+      if (senderTokens.length > 0) {
+        matched = waybills.find((w) =>
+          senderTokens.some((tok) => w.customerName.toLowerCase().includes(tok))
+        );
+      }
+    }
+    if (!matched) {
+      matched = waybills.find((w) => Math.abs(w.ugwoBalance - input.amount) <= 10);
+    }
+
+    const tx: BankTransaction = {
+      id: 'tx-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      amount: input.amount,
+      type: 'credit',
+      senderName: input.senderName || 'Verified Transfer',
+      reference: input.reference,
+      narration: input.narration || 'Open Banking Credit',
+      timestamp: new Date().toISOString(),
+      reconciled: true,
+      matchedWaybillNumber: matched?.waybillNumber,
+    };
+
+    const currentTxs = [tx, ...existing].slice(0, 200);
+    this.setItem('bank_transactions', currentTxs);
+
+    const profile = this.getProfile();
+    if (profile.connectedBank) {
+      profile.connectedBank.syncedTransactionsCount += 1;
+      profile.connectedBank.lastSyncTime = new Date().toISOString();
+      this.saveProfile(profile);
+    }
+
+    const source = input.sourceLabel || 'Open Banking Sync';
+
+    if (matched) {
+      const settleAmt = Math.min(input.amount, matched.ugwoBalance);
+      this.settleUgwo(matched.id, settleAmt, source);
+      if (input.amount > settleAmt) {
+        const surplus = input.amount - settleAmt;
+        this.addSaleLog({
+          id: 'sale-' + Date.now(),
+          date: new Date().toISOString(),
+          productName: `Bank Transfer Surplus (${input.narration || 'Wholesale Goods'})`,
+          costPrice: Math.round(surplus * 0.72),
+          sellingPrice: surplus,
+          quantity: 1,
+          totalRevenue: surplus,
+          totalCost: Math.round(surplus * 0.72),
+          netProfit: Math.round(surplus * 0.28),
+          profitMarginPercent: 28.0,
+          paymentMethod: 'transfer',
+          customerName: input.senderName,
+          loggedBy: source,
+        });
+      }
+    } else {
+      this.addSaleLog({
+        id: 'sale-' + Date.now(),
+        date: new Date().toISOString(),
+        productName: `Bank Transfer: ${input.narration || 'Wholesale Goods'}`,
+        costPrice: Math.round(input.amount * 0.72),
+        sellingPrice: input.amount,
+        quantity: 1,
+        totalRevenue: input.amount,
+        totalCost: Math.round(input.amount * 0.72),
+        netProfit: Math.round(input.amount * 0.28),
+        profitMarginPercent: 28.0,
+        paymentMethod: 'transfer',
+        customerName: input.senderName,
+        loggedBy: source,
+      });
+    }
+
+    this.addAuditLog({
+      id: 'audit-' + Date.now(),
+      timestamp: new Date().toISOString(),
+      actorName: source,
+      actorRole: 'oga',
+      actionType: 'UGWO_SETTLED',
+      description: `Reconciled incoming bank transfer of ₦${input.amount.toLocaleString()} from ${input.senderName}${
+        matched ? ` against ${matched.waybillNumber}` : ''
+      }. Ref: ${tx.reference}.`,
+    });
+
+    this.emitUpdate();
+    return { tx, matchedWaybill: matched, alreadyProcessed: false };
+  }
+
   // ==========================================
   // WAYBILLS & UGWO
   // ==========================================

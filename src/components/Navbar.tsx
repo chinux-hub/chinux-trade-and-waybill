@@ -401,10 +401,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-blue-600" />
-                    <span>Bank Auto-Reconciliation</span>
+                    <span>Open Banking &amp; Auto-Match</span>
                   </div>
-                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500">
-                    Coming Soon
+                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500">
+                    Active
                   </span>
                 </button>
 

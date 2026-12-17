@@ -270,3 +270,40 @@ CREATE TABLE IF NOT EXISTS public.feedbacks (
 CREATE INDEX IF NOT EXISTS idx_feedbacks_created_at ON public.feedbacks(created_at DESC);
 
 ALTER TABLE public.feedbacks ENABLE ROW LEVEL SECURITY;
+
+-- 11. Open Banking: Dedicated Virtual Accounts & Reconciled Transfer Credits
+CREATE TABLE IF NOT EXISTS public.virtual_accounts (
+    shop_key TEXT PRIMARY KEY,
+    business_name TEXT DEFAULT '',
+    phone TEXT DEFAULT '',
+    bank_name TEXT DEFAULT '',
+    account_number TEXT DEFAULT '',
+    account_name TEXT DEFAULT '',
+    provider TEXT DEFAULT 'nuban_verified',
+    provider_ref TEXT DEFAULT '',
+    mono_account_id TEXT DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.virtual_accounts ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.bank_transactions (
+    id TEXT PRIMARY KEY,
+    shop_key TEXT NOT NULL,
+    business_name TEXT DEFAULT '',
+    trader_phone TEXT DEFAULT '',
+    provider TEXT NOT NULL DEFAULT 'alert_parser',
+    amount_ngn NUMERIC(15,2) NOT NULL DEFAULT 0,
+    type TEXT NOT NULL DEFAULT 'credit' CHECK (type IN ('credit', 'debit')),
+    sender_name TEXT DEFAULT 'Bank Transfer',
+    narration TEXT DEFAULT '',
+    reference TEXT UNIQUE NOT NULL,
+    reconciled BOOLEAN DEFAULT FALSE,
+    matched_waybill_number TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_bank_transactions_shop_key ON public.bank_transactions(shop_key);
+CREATE INDEX IF NOT EXISTS idx_bank_transactions_created_at ON public.bank_transactions(created_at DESC);
+
+ALTER TABLE public.bank_transactions ENABLE ROW LEVEL SECURITY;

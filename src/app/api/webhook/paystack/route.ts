@@ -6,6 +6,7 @@ import {
   PlanTier,
   recordVerifiedSubscription,
 } from '@/lib/subscriptionServer';
+import { normalizeShopKeys, recordBankTransaction } from '@/lib/bankingServer';
 
 export async function POST(req: NextRequest) {
   try {
@@ -49,9 +50,58 @@ export async function POST(req: NextRequest) {
       const customFields: Array<{ variable_name?: string; value?: string }> =
         data.metadata?.custom_fields || [];
       const tierField = customFields.find((f) => f.variable_name === 'plan_tier')?.value;
-      const businessField = customFields.find((f) => f.variable_name === 'business_name')?.value;
-      const phoneField = customFields.find((f) => f.variable_name === 'phone')?.value;
+      const businessField =
+        customFields.find((f) => f.variable_name === 'business_name')?.value ||
+        data.metadata?.business_name ||
+        '';
+      const phoneField =
+        customFields.find((f) => f.variable_name === 'phone')?.value ||
+        data.metadata?.phone ||
+        data.customer?.phone ||
+        '';
       const userIdField = customFields.find((f) => f.variable_name === 'user_id')?.value;
+
+      // Dedicated Virtual Account / Open Banking Inbound Transfer Reconciliation
+      const isDedicatedTransfer =
+        data.channel === 'dedicated_nuban' ||
+        data.authorization?.channel === 'dedicated_nuban' ||
+        Boolean(data.authorization?.receiver_bank_account_number) ||
+        data.metadata?.chinux_type === 'open_banking_dva';
+
+      if (isDedicatedTransfer && !tierField) {
+        const senderName =
+          data.authorization?.sender_name ||
+          [data.customer?.first_name, data.customer?.last_name].filter(Boolean).join(' ') ||
+          data.customer?.email ||
+          'Verified Bank Transfer';
+        const keys = normalizeShopKeys(phoneField, businessField);
+
+        await recordBankTransaction({
+          id: `dva_${reference || Date.now()}`,
+          shopKey: keys[0] || businessField || customerEmail || 'dva_shop',
+          businessName: businessField,
+          traderPhone: phoneField,
+          provider: 'paystack_dva',
+          amount: amountNgn,
+          type: 'credit',
+          senderName: String(senderName).slice(0, 60),
+          narration: String(
+            data.authorization?.narration ||
+              `Dedicated Account Credit (${data.authorization?.sender_bank || 'Bank Transfer'})`
+          ).slice(0, 140),
+          reference,
+          reconciled: false,
+          createdAt: data.paid_at || new Date().toISOString(),
+        });
+
+        return NextResponse.json({
+          status: 'success',
+          type: 'open_banking_credit',
+          message: 'Dedicated Virtual Account credit recorded for auto-reconciliation',
+          reference,
+          amountNgn,
+        });
+      }
 
       const tier: PlanTier = tierField
         ? normalizePlanTier(tierField)

@@ -57,6 +57,7 @@ export default function CustomerIntelligencePage() {
       const params = new URLSearchParams();
       if (prof.phone) params.set('phone', prof.phone);
       if (prof.businessName) params.set('shop', prof.businessName);
+      params.set('tier', prof.subscriptionTier || 'monthly');
 
       fetch(`/api/analytics/merchant?${params.toString()}`)
         .then((res) => res.json())
@@ -92,11 +93,22 @@ export default function CustomerIntelligencePage() {
               Customer Intelligence & Buyer Dwell Time
             </h1>
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-              Pro Package
+              {profile.subscriptionTier === 'daily'
+                ? 'Daily Pass • 24h Window'
+                : profile.subscriptionTier === 'weekly'
+                ? 'Weekly Pass • 7-Day Window'
+                : profile.subscriptionTier === 'yearly'
+                ? 'Yearly Pro • 365-Day Window'
+                : 'Monthly Pro • 30-Day Window'}
             </span>
+            {isSubscribed && profile.subscriptionExpiryDate && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                Active until {new Date(profile.subscriptionExpiryDate).toLocaleDateString()}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            See which products buyers viewed longest on your storefront, engagement scores, and conversion charts.
+            Available for your active {profile.subscriptionTier === 'daily' ? 'Daily (24-Hour)' : profile.subscriptionTier === 'weekly' ? 'Weekly (7-Day)' : profile.subscriptionTier === 'yearly' ? 'Yearly (365-Day)' : 'Monthly (30-Day)'} subscription timeframe. See which products buyers viewed longest, engagement scores, and smart suggestions.
           </p>
         </div>
 

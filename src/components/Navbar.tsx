@@ -408,20 +408,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   onClick={() => {
                     setIsDrawerOpen(false);
-                    onOpenFeedback();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold"
-                >
-                  <div className="flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Send Feedback to Admin</span>
-                  </div>
-                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Open</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setIsDrawerOpen(false);
                     onOpenAuth();
                   }}
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold"
@@ -497,6 +483,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                 </Link>
+
+                {/* Bottom of Shop Control Panel encapsulated section */}
+                <button
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    onOpenFeedback();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold"
+                >
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Send Feedback to Admin</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Open</span>
+                </button>
               </div>
             </div>
 

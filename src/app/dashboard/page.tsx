@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   PackageCheck,
   AlertCircle,
@@ -32,13 +33,21 @@ import { formatNaira } from '@/lib/formatters';
 import { WaybillCard } from '@/components/WaybillCard';
 import { UgwoItem } from '@/components/UgwoItem';
 import { StockBroadcastModal } from '@/components/StockBroadcastModal';
+import {
+  confirmHabitShortcut,
+  dismissHabitShortcut,
+  evaluateUserHabit,
+  HabitEvaluation,
+} from '@/lib/habitEngine';
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
   const [waybills, setWaybills] = useState<Waybill[]>([]);
   const [sales, setSales] = useState<SalesLog[]>([]);
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
   const [isReminderDismissed, setIsReminderDismissed] = useState(false);
+  const [habitEval, setHabitEval] = useState<HabitEvaluation | null>(null);
 
   const refreshData = () => {
     setProfile(storage.getProfile());
@@ -50,10 +59,25 @@ export default function DashboardPage() {
   useEffect(() => {
     refreshData();
 
+    // Check 10–15+ day usage pattern to reduce friction for frequent workspaces
+    try {
+      const evaluation = evaluateUserHabit();
+      if (evaluation.status === 'auto' && evaluation.section) {
+        const alreadyAutoNavigated = sessionStorage.getItem('chinux_habit_auto_opened');
+        if (!alreadyAutoNavigated) {
+          sessionStorage.setItem('chinux_habit_auto_opened', evaluation.section.path);
+          sessionStorage.setItem('chinux_habit_auto_label', evaluation.section.label);
+          router.replace(evaluation.section.path);
+          return;
+        }
+      }
+      setHabitEval(evaluation);
+    } catch {}
+
     const handleRoleChange = () => refreshData();
     window.addEventListener('chinux_role_changed', handleRoleChange);
     return () => window.removeEventListener('chinux_role_changed', handleRoleChange);
-  }, []);
+  }, [router]);
 
   const totalUgwo = waybills.reduce((acc, curr) => acc + curr.ugwoBalance, 0);
   const activeWaybills = waybills.filter((wb) => wb.status !== 'collected');
@@ -148,14 +172,6 @@ export default function DashboardPage() {
               <Activity className="w-4 h-4" />
               <span>Customer Intelligence</span>
             </Link>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('chinux-open-feedback'))}
-              className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl transition-all flex items-center gap-1"
-            >
-              <MessageSquare className="w-4 h-4 text-emerald-300" />
-              <span>Feedback</span>
-            </button>
           </div>
         </div>
 
@@ -207,10 +223,66 @@ export default function DashboardPage() {
                 storage.dismissStatusReminderForToday();
                 setIsReminderDismissed(true);
               }}
-              className="px-3 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
+              className="px-3 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 rounded-xl text-xs font-bold transition-all"
               title="Dismiss reminder until tomorrow"
             >
               Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ⚡ 10–15 DAY SMART ROUTINE SUGGESTION (Reduces friction when pattern holds) */}
+      {habitEval?.status === 'prompt' && habitEval.section && (
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-black text-slate-900 dark:text-white">
+                  Jump Straight to {habitEval.section.label}?
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                  {habitEval.daysUsingApp}d Routine • {habitEval.sharePercent}% of activity
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                Over your last {habitEval.daysUsingApp} days, you carry out most of your shop work in{' '}
+                <strong>{habitEval.section.label}</strong>. Open straight there automatically unless your routine changes?
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (!habitEval.section) return;
+                confirmHabitShortcut(habitEval.section.path);
+                router.push(habitEval.section.path);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1"
+            >
+              <span>Go & Auto-Open Next Time</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <Link
+              href={habitEval.section.path}
+              className="px-3 py-2 rounded-xl bg-slate-200 dark:bg-navy-800 hover:bg-slate-300 dark:hover:bg-navy-700 text-slate-800 dark:text-slate-200 font-bold text-xs transition-all"
+            >
+              Open Once
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                dismissHabitShortcut(3);
+                setHabitEval(null);
+              }}
+              className="px-2.5 py-2 rounded-xl text-slate-500 hover:text-red-400 text-xs font-semibold transition-all"
+            >
+              Not Now
             </button>
           </div>
         </div>

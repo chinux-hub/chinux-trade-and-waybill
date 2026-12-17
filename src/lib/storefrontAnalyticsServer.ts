@@ -54,7 +54,7 @@ export interface DailyEngagementPoint {
   dwellMinutes: number;
 }
 
-export function aggregateMerchantEvents(events: StorefrontEventInput[]) {
+export function aggregateMerchantEvents(events: StorefrontEventInput[], windowDays = 7) {
   const productMap = new Map<
     string,
     {
@@ -144,27 +144,98 @@ export function aggregateMerchantEvents(events: StorefrontEventInput[]) {
     }))
     .sort((a, b) => b.attentionScore - a.attentionScore);
 
-  // Build 7-day trend
+  // Build trend adapted to subscription timeframe (1d=4h buckets, 7d=daily, 30d=3-day buckets, 365d=monthly)
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const dailyTrend: DailyEngagementPoint[] = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    const dateStr = d.toISOString().split('T')[0];
-    const label = i === 6 ? 'Today' : daysOfWeek[d.getDay()];
+  const normalizedDays = windowDays <= 1 ? 1 : windowDays <= 7 ? 7 : windowDays <= 30 ? 30 : 365;
+  let dailyTrend: DailyEngagementPoint[] = [];
 
-    const dayEvents = events.filter((e) => (e.createdAt || '').startsWith(dateStr));
-    const interactions = dayEvents.filter((e) => e.eventType !== 'dwell').length;
-    const dwellSec = dayEvents
-      .filter((e) => e.eventType === 'dwell')
-      .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+  if (normalizedDays === 1) {
+    // Last 24 hours in 6 x 4-hour intervals
+    const now = Date.now();
+    dailyTrend = Array.from({ length: 6 }, (_, i) => {
+      const bucketEnd = now - (5 - i) * 4 * 3600000;
+      const bucketStart = bucketEnd - 4 * 3600000;
+      const endDt = new Date(bucketEnd);
+      const label = i === 5 ? 'Now' : `${String(endDt.getHours()).padStart(2, '0')}:00`;
+      const slice = events.filter((e) => {
+        const ms = new Date(e.createdAt || 0).getTime();
+        return ms >= bucketStart && ms <= bucketEnd;
+      });
+      const interactions = slice.filter((e) => e.eventType !== 'dwell').length;
+      const dwellSec = slice
+        .filter((e) => e.eventType === 'dwell')
+        .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+      return {
+        date: endDt.toISOString(),
+        label,
+        interactions,
+        dwellMinutes: Number((dwellSec / 60).toFixed(1)),
+      };
+    });
+  } else if (normalizedDays === 30) {
+    // Last 30 days in 10 x 3-day buckets
+    const now = Date.now();
+    dailyTrend = Array.from({ length: 10 }, (_, i) => {
+      const bucketEnd = now - (9 - i) * 3 * 86400000;
+      const bucketStart = bucketEnd - 3 * 86400000;
+      const endDt = new Date(bucketEnd);
+      const label = i === 9 ? 'Today' : `${endDt.getMonth() + 1}/${endDt.getDate()}`;
+      const slice = events.filter((e) => {
+        const ms = new Date(e.createdAt || 0).getTime();
+        return ms >= bucketStart && ms <= bucketEnd;
+      });
+      const interactions = slice.filter((e) => e.eventType !== 'dwell').length;
+      const dwellSec = slice
+        .filter((e) => e.eventType === 'dwell')
+        .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+      return {
+        date: endDt.toISOString().split('T')[0],
+        label,
+        interactions,
+        dwellMinutes: Number((dwellSec / 60).toFixed(1)),
+      };
+    });
+  } else if (normalizedDays === 365) {
+    // Last 12 months
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    dailyTrend = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date();
+      d.setMonth(d.getMonth() - (11 - i));
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const slice = events.filter((e) => (e.createdAt || '').startsWith(ym));
+      const interactions = slice.filter((e) => e.eventType !== 'dwell').length;
+      const dwellSec = slice
+        .filter((e) => e.eventType === 'dwell')
+        .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+      return {
+        date: ym,
+        label: monthNames[d.getMonth()],
+        interactions,
+        dwellMinutes: Number((dwellSec / 60).toFixed(1)),
+      };
+    });
+  } else {
+    // 7-day daily trend
+    dailyTrend = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i));
+      const dateStr = d.toISOString().split('T')[0];
+      const label = i === 6 ? 'Today' : daysOfWeek[d.getDay()];
 
-    return {
-      date: dateStr,
-      label,
-      interactions,
-      dwellMinutes: Number((dwellSec / 60).toFixed(1)),
-    };
-  });
+      const dayEvents = events.filter((e) => (e.createdAt || '').startsWith(dateStr));
+      const interactions = dayEvents.filter((e) => e.eventType !== 'dwell').length;
+      const dwellSec = dayEvents
+        .filter((e) => e.eventType === 'dwell')
+        .reduce((acc, cur) => acc + (cur.durationSeconds || 0), 0);
+
+      return {
+        date: dateStr,
+        label,
+        interactions,
+        dwellMinutes: Number((dwellSec / 60).toFixed(1)),
+      };
+    });
+  }
 
   const totalDwellSeconds = events
     .filter((e) => e.eventType === 'dwell')

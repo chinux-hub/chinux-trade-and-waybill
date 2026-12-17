@@ -21,21 +21,25 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const phoneKey = normalizeStoreKey(searchParams.get('phone'));
     const shopKey = normalizeStoreKey(searchParams.get('shop'));
+    const tier = (searchParams.get('tier') || 'monthly').toLowerCase();
+    const windowDays = tier === 'daily' ? 1 : tier === 'weekly' ? 7 : tier === 'yearly' ? 365 : 30;
     const keys = Array.from(new Set([phoneKey, shopKey].filter(Boolean)));
 
     if (keys.length === 0) {
       return NextResponse.json({
         success: true,
-        ...aggregateMerchantEvents([]),
+        windowDays,
+        ...aggregateMerchantEvents([], windowDays),
       });
     }
 
     let events: StorefrontEventInput[] = [];
     const supabaseAdmin = getSupabaseAdmin();
+    const sinceMs = Date.now() - windowDays * 86400000;
+    const since = new Date(sinceMs).toISOString();
 
     if (supabaseAdmin) {
       try {
-        const since = new Date(Date.now() - 30 * 86400000).toISOString();
         const { data, error } = await supabaseAdmin
           .from('storefront_events')
           .select('*')
@@ -63,12 +67,17 @@ export async function GET(req: NextRequest) {
     }
 
     if (events.length === 0) {
-      events = memoryStorefrontEvents.filter((e) => keys.includes(e.storeKey));
+      events = memoryStorefrontEvents.filter(
+        (e) =>
+          keys.includes(e.storeKey) &&
+          (!e.createdAt || new Date(e.createdAt).getTime() >= sinceMs)
+      );
     }
 
     return NextResponse.json({
       success: true,
-      ...aggregateMerchantEvents(events),
+      windowDays,
+      ...aggregateMerchantEvents(events, windowDays),
     });
   } catch (err: any) {
     return NextResponse.json(

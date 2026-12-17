@@ -129,7 +129,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
     } catch {
       setStatusBanner({
         type: 'error',
-        text: 'Network error while verifying NUBAN account.',
+        text: 'Network error while confirming bank account name.',
       });
     } finally {
       setIsVerifyingNuban(false);
@@ -190,7 +190,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
     if (!monoPublicKey) {
       setStatusBanner({
         type: 'error',
-        text: 'Live Mono Read-Only Sync requires NEXT_PUBLIC_MONO_PUBLIC_KEY & MONO_SECRET_KEY in Vercel env settings. Meanwhile, use Verify Name + Match Credit Alert to reconcile payments into your existing bank account.',
+        text: 'Automatic bank check is not enabled yet on this server. Save your bank account and use "Paste Bank Alert" to record payments right away.',
       });
       return;
     }
@@ -238,10 +238,10 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                 setBank(connected);
               }
               await handleSyncIncomingTransfers();
-              setStatusBanner({
-                type: 'success',
-                text: 'Existing bank linked read-only via Mono Open Banking! Transfers into your account now sync automatically.',
-              });
+      setStatusBanner({
+        type: 'success',
+        text: 'Automatic transfer check is now turned on for your bank account.',
+      });
             } else {
               setStatusBanner({
                 type: 'error',
@@ -362,14 +362,14 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                  Open Banking &amp; Auto-Reconciliation
+                  Bank Transfer Auto-Check
                 </h3>
                 <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 border border-emerald-500/30">
-                  Existing Account
+                  Your Shop Bank
                 </span>
               </div>
               <p className="text-[10px] text-slate-400">
-                Keep your own Moniepoint, OPay, GTB or Zenith account — read-only Ugwo matching
+                Keep your own Moniepoint, OPay, GTB or Zenith account — clear Ugwo faster when buyers pay
               </p>
             </div>
           </div>
@@ -402,7 +402,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Match Credit Alert</span>
+            <span>Paste Bank Alert</span>
           </button>
           <button
             type="button"
@@ -414,7 +414,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>Credits ({transactions.length})</span>
+            <span>Payments ({transactions.length})</span>
           </button>
         </div>
 
@@ -445,7 +445,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     <span className="font-black text-sm">{bank.bankName}</span>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white flex items-center gap-1 shadow-sm">
                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                      {monoLinked ? 'Mono Read-Only Sync' : 'Existing Account Active'}
+                      {monoLinked ? 'Auto-Check On' : 'Bank Saved'}
                     </span>
                   </div>
                   <div className="text-slate-200 font-mono text-base font-black tracking-wider">
@@ -454,7 +454,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                   <div className="text-slate-300 uppercase text-[10px] font-bold">{bank.accountName}</div>
                   <div className="text-[10px] text-emerald-400 pt-1 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Money stays 100% in your own bank account. TradeBill only reads &amp; reconciles credits.</span>
+                    <span>Buyers keep paying straight into your bank. TradeBill checks transfers to clear Ugwo.</span>
                   </div>
                 </div>
 
@@ -466,7 +466,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     className="py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow disabled:opacity-60"
                   >
                     <RefreshCw className={`w-4 h-4 ${isSyncingCredits ? 'animate-spin' : ''}`} />
-                    <span>{isSyncingCredits ? 'Syncing...' : 'Sync Incoming Credits'}</span>
+                    <span>{isSyncingCredits ? 'Checking...' : 'Check New Transfers'}</span>
                   </button>
 
                   <button
@@ -478,10 +478,10 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     <Link2 className="w-4 h-4" />
                     <span>
                       {isLaunchingMono
-                        ? 'Opening Mono...'
+                        ? 'Opening...'
                         : monoLinked
-                        ? 'Reconnect Mono Bank'
-                        : 'Enable Live Mono Sync'}
+                        ? 'Refresh Bank Link'
+                        : 'Turn On Auto-Check'}
                     </span>
                   </button>
                 </div>
@@ -524,7 +524,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Your 10-Digit Account Number (NUBAN)
+                    10-Digit Bank Account Number
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -543,19 +543,19 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                       className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 shrink-0 disabled:opacity-60"
                     >
                       <SearchCheck className="w-3.5 h-3.5" />
-                      <span>{isVerifyingNuban ? 'Checking...' : 'Verify Name'}</span>
+                      <span>{isVerifyingNuban ? 'Checking...' : 'Confirm Name'}</span>
                     </button>
                   </div>
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Verified Account Name
+                    Account Holder Name
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Auto-fills on Verify or type account name"
+                    placeholder="Auto-fills on Confirm Name or type your account name"
                     value={accountName}
                     onChange={(e) => setAccountName(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white uppercase font-bold"
@@ -565,7 +565,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                 <div className="p-3 bg-blue-50 dark:bg-blue-950/60 rounded-xl border border-blue-200 dark:border-blue-900 text-blue-800 dark:text-blue-300 text-[11px] leading-relaxed flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-blue-500" />
                   <span>
-                    <strong>100% Read-Only &amp; Your Existing Account:</strong> Buyers continue transferring directly into your existing bank account. TradeBill never holds your funds.
+                    <strong>Keep Your Existing Account:</strong> No new bank account needed. Buyers still transfer directly to your shop account while TradeBill helps track payments.
                   </span>
                 </div>
 
@@ -576,7 +576,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     className="py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all"
                   >
                     <Building2 className="w-4 h-4" />
-                    <span>{isConnecting ? 'Linking...' : 'Link Existing Account'}</span>
+                    <span>{isConnecting ? 'Saving...' : 'Save Bank Account'}</span>
                   </button>
                   <button
                     type="button"
@@ -585,7 +585,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all"
                   >
                     <Link2 className="w-4 h-4" />
-                    <span>{isLaunchingMono ? 'Opening...' : 'Connect via Mono'}</span>
+                    <span>{isLaunchingMono ? 'Opening...' : 'Turn On Auto-Check'}</span>
                   </button>
                 </div>
               </form>
@@ -640,7 +640,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
               className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 disabled:opacity-60"
             >
               <ArrowDownLeft className="w-4 h-4" />
-              <span>{isParsingAlert ? 'Matching Credit...' : 'Parse Credit & Auto-Reconcile'}</span>
+              <span>{isParsingAlert ? 'Checking Alert...' : 'Record Payment & Clear Ugwo'}</span>
             </button>
           </form>
         )}
@@ -659,7 +659,7 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                 className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold flex items-center gap-1"
               >
                 <RefreshCw className={`w-3 h-3 ${isSyncingCredits ? 'animate-spin' : ''}`} />
-                <span>Refresh Feed</span>
+                <span>Check Now</span>
               </button>
             </div>
 

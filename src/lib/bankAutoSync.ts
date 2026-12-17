@@ -66,8 +66,8 @@ export async function syncIncomingBankTransfers(
       reconciledCount: newlyReconciled,
       message:
         newlyReconciled > 0
-          ? `Synced & auto-reconciled ${newlyReconciled} new transfer(s) from your bank.`
-          : 'All incoming credits are already synced and up to date.',
+          ? `Found and recorded ${newlyReconciled} new bank transfer(s).`
+          : 'All bank transfers are already up to date.',
     };
   } catch {
     return { reconciledCount: 0 };

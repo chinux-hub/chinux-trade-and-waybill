@@ -401,7 +401,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-blue-600" />
-                    <span>Open Banking &amp; Auto-Match</span>
+                    <span>Bank Transfer Check</span>
                   </div>
                   <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500">
                     Active

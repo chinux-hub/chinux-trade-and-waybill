@@ -385,7 +385,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                  <span><strong>Open Banking NUBAN &amp; Auto Bank Reconciliation</strong> (SMS + Webhook Ugwo match)</span>
+                  <span><strong>Bank Transfer Check &amp; Auto-Clear Ugwo</strong> (matches your own bank alerts)</span>
                 </li>
               </ul>
             </div>

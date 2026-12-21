@@ -110,3 +110,28 @@ body {
   scrollbar-width: none;
 }
 
+@keyframes shakeField {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.animate-shake {
+  animation: shakeField 0.3s ease-in-out;
+}
+
+/* Red highlight for missing required fields (replaces native "Please fill out this field" tooltip) */
+[data-field-error="true"] {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28) !important;
+  background-color: rgba(239, 68, 68, 0.08) !important;
+  animation: shakeField 0.3s ease-in-out;
+}
+
+[data-field-error="true"]::placeholder {
+  color: #f87171 !important;
+  opacity: 0.9;
+}
+

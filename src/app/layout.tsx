@@ -131,6 +131,38 @@ export default function RootLayout({
     };
     document.addEventListener('visibilitychange', handleVisibilityUpdate);
 
+    // Replace native browser "Please fill out this field." popup with red field highlighting
+    let focusQueued = false;
+    const handleInvalidField = (e: Event) => {
+      e.preventDefault();
+      const target = e.target as (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) | null;
+      if (!target || typeof target.setAttribute !== 'function') return;
+
+      target.setAttribute('data-field-error', 'true');
+      if (!focusQueued) {
+        focusQueued = true;
+        try {
+          target.focus({ preventScroll: false });
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {}
+        setTimeout(() => {
+          focusQueued = false;
+        }, 80);
+      }
+    };
+
+    const handleFieldEditClear = (e: Event) => {
+      const target = e.target as (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) | null;
+      if (!target || !target.hasAttribute?.('data-field-error')) return;
+      if (typeof target.checkValidity === 'function' ? target.checkValidity() : Boolean(target.value?.trim())) {
+        target.removeAttribute('data-field-error');
+      }
+    };
+
+    document.addEventListener('invalid', handleInvalidField, true);
+    document.addEventListener('input', handleFieldEditClear, true);
+    document.addEventListener('change', handleFieldEditClear, true);
+
     // Listen for global subscription & feedback modal open requests
     const handleOpenSubscription = (e: Event) => {
       const customEvt = e as CustomEvent<{ reason?: string; tier?: 'daily' | 'weekly' | 'monthly' | 'yearly' }>;
@@ -176,6 +208,9 @@ export default function RootLayout({
       window.removeEventListener('chinux-open-bank', handleOpenBank);
       window.removeEventListener('chinux-toggle-theme', handleAiToggleTheme);
       document.removeEventListener('visibilitychange', handleVisibilityUpdate);
+      document.removeEventListener('invalid', handleInvalidField, true);
+      document.removeEventListener('input', handleFieldEditClear, true);
+      document.removeEventListener('change', handleFieldEditClear, true);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);

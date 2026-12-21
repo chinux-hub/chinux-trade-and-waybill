@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   TrendingUp,
   BarChart2,
@@ -8,7 +9,6 @@ import {
   LineChart as LineIcon,
   Lock,
   Maximize2,
-  X,
 } from 'lucide-react';
 import { formatNaira } from '@/lib/formatters';
 
@@ -21,6 +21,10 @@ interface DataPoint {
 interface ProfitLineChartProps {
   data: DataPoint[];
   canViewProfit: boolean;
+  isFullPage?: boolean;
+  initialChartType?: 'line' | 'bar' | 'pie';
+  initialMetric?: 'profit' | 'revenue';
+  initialDayIndex?: number | null;
 }
 
 const PIE_COLORS = [
@@ -33,12 +37,21 @@ const PIE_COLORS = [
   '#6366f1', // indigo
 ];
 
-export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewProfit }) => {
-  const [activeTab, setActiveTab] = useState<'profit' | 'revenue'>('profit');
-  const [chartType, setChartType] = useState<'line' | 'bar' | 'pie'>('line');
+export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({
+  data,
+  canViewProfit,
+  isFullPage = false,
+  initialChartType = 'line',
+  initialMetric = 'profit',
+  initialDayIndex = null,
+}) => {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'profit' | 'revenue'>(
+    !canViewProfit && initialMetric === 'profit' ? 'revenue' : initialMetric
+  );
+  const [chartType, setChartType] = useState<'line' | 'bar' | 'pie'>(initialChartType);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(initialDayIndex);
 
   if (!canViewProfit && activeTab === 'profit') {
     return (
@@ -72,10 +85,10 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
   const values = data.map((d) => (activeTab === 'profit' ? d.profit : d.revenue));
   const totalSum = values.reduce((acc, v) => acc + Math.max(0, v), 0);
   const maxValue = Math.max(...values, 10000);
-  const height = 190;
-  const width = 520;
-  const paddingX = 40;
-  const paddingY = 26;
+  const height = isFullPage ? 240 : 190;
+  const width = 560;
+  const paddingX = 44;
+  const paddingY = 28;
 
   // Line Chart coordinates
   const points = data.map((d, index) => {
@@ -134,36 +147,142 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
   const activeIdx = selectedIndex ?? hoverIndex;
   const selectedDay = activeIdx !== null ? data[activeIdx] : null;
 
-  const openPointDetail = (index: number) => {
-    setSelectedIndex(index);
-    setIsExpanded(true);
+  const navigateOrSelect = (dayIdx?: number) => {
+    if (isFullPage) {
+      if (typeof dayIdx === 'number') setSelectedIndex(dayIdx);
+      return;
+    }
+    const q = new URLSearchParams();
+    q.set('type', chartType);
+    q.set('metric', activeTab);
+    if (typeof dayIdx === 'number') q.set('day', String(dayIdx));
+    router.push(`/stats/chart?${q.toString()}`);
   };
 
-  const renderChartBody = (expandedView: boolean) => (
-    <>
+  return (
+    <div className="w-full bg-white dark:bg-navy-900 p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-5 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <TrendingUp className="w-4 h-4 text-emerald-500" />
+            <span>
+              {isFullPage
+                ? 'Full-Page Interactive Stats Chart (Last 7 Days)'
+                : 'Trade Performance Stats Chart (Click chart to open full view)'}
+            </span>
+          </div>
+          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-0.5">
+            {activeTab === 'profit'
+              ? formatNaira(data.reduce((acc, curr) => acc + curr.profit, 0)) + ' Net Profit'
+              : formatNaira(data.reduce((acc, curr) => acc + curr.revenue, 0)) + ' Total Revenue'}
+          </div>
+        </div>
+
+        {/* Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-slate-100 dark:bg-navy-950 p-1 rounded-xl text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setChartType('line')}
+              className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all ${
+                chartType === 'line'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <LineIcon className="w-3.5 h-3.5" />
+              <span>Line</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartType('bar')}
+              className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all ${
+                chartType === 'bar'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5" />
+              <span>Bar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartType('pie')}
+              className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all ${
+                chartType === 'pie'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <PieIcon className="w-3.5 h-3.5" />
+              <span>Pie</span>
+            </button>
+          </div>
+
+          <div className="flex bg-slate-100 dark:bg-navy-950 p-1 rounded-xl text-xs font-bold">
+            {canViewProfit && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('profit')}
+                className={`px-3 py-1 rounded-lg transition-all ${
+                  activeTab === 'profit'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'
+                }`}
+              >
+                Net Profit
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab('revenue')}
+              className={`px-3 py-1 rounded-lg transition-all ${
+                activeTab === 'revenue'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              Revenue
+            </button>
+          </div>
+
+          {!isFullPage && (
+            <button
+              type="button"
+              onClick={() => navigateOrSelect()}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Full Page</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* 1. LINE CHART */}
       {chartType === 'line' && (
         <div
-          onClick={() => !expandedView && setIsExpanded(true)}
-          className={`relative w-full overflow-hidden ${!expandedView ? 'cursor-zoom-in' : ''}`}
-          title={!expandedView ? 'Click chart to expand and inspect exact figures' : undefined}
+          onClick={() => !isFullPage && navigateOrSelect()}
+          className={`relative w-full overflow-hidden ${!isFullPage ? 'cursor-pointer' : ''}`}
+          title={!isFullPage ? 'Click to open full chart page' : undefined}
         >
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className={`w-full overflow-visible ${expandedView ? 'h-72 sm:h-80' : 'h-48'}`}
+            className={`w-full overflow-visible ${isFullPage ? 'h-72 sm:h-96' : 'h-48'}`}
           >
             <defs>
-              <linearGradient id={`profitGrad-${expandedView ? 'exp' : 'card'}`} x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={`profitGrad-${isFullPage ? 'full' : 'card'}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
                 <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
               </linearGradient>
-              <linearGradient id={`revGrad-${expandedView ? 'exp' : 'card'}`} x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={`revGrad-${isFullPage ? 'full' : 'card'}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.35" />
                 <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
               </linearGradient>
             </defs>
 
-            {[0, 0.5, 1].map((t, idx) => {
+            {[0, 0.25, 0.5, 0.75, 1].map((t, idx) => {
+              if (!isFullPage && idx % 2 === 1) return null;
               const lineY = paddingY + t * (height - paddingY * 2);
               const tickVal = Math.round(maxValue * (1 - t));
               return (
@@ -177,8 +296,8 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                     className="text-slate-100 dark:text-slate-800"
                     strokeDasharray="4 4"
                   />
-                  {expandedView && (
-                    <text x={4} y={lineY + 3} fontSize="8.5" className="fill-slate-400 font-mono">
+                  {isFullPage && (
+                    <text x={2} y={lineY + 3} fontSize="8.5" className="fill-slate-400 font-mono">
                       ₦{tickVal >= 1000 ? `${Math.round(tickVal / 1000)}k` : tickVal}
                     </text>
                   )}
@@ -190,8 +309,8 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
               d={areaD}
               fill={
                 activeTab === 'profit'
-                  ? `url(#profitGrad-${expandedView ? 'exp' : 'card'})`
-                  : `url(#revGrad-${expandedView ? 'exp' : 'card'})`
+                  ? `url(#profitGrad-${isFullPage ? 'full' : 'card'})`
+                  : `url(#revGrad-${isFullPage ? 'full' : 'card'})`
               }
             />
             <path
@@ -210,7 +329,7 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                 onMouseLeave={() => setHoverIndex(null)}
                 onClick={(e) => {
                   e.stopPropagation();
-                  openPointDetail(i);
+                  navigateOrSelect(i);
                 }}
                 className="cursor-pointer"
               >
@@ -223,13 +342,13 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                   strokeWidth="2"
                   className="transition-all"
                 />
-                {expandedView && pt.val > 0 && (
+                {isFullPage && pt.val > 0 && (
                   <text
                     x={pt.x}
-                    y={pt.y - 10}
+                    y={pt.y - 11}
                     textAnchor="middle"
-                    fontSize="8.5"
-                    className="fill-slate-300 font-mono font-bold"
+                    fontSize="9"
+                    className="fill-slate-600 dark:fill-slate-300 font-mono font-bold"
                   >
                     {pt.val >= 1000 ? `₦${(pt.val / 1000).toFixed(0)}k` : `₦${pt.val}`}
                   </text>
@@ -258,15 +377,16 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
       {/* 2. BAR CHART */}
       {chartType === 'bar' && (
         <div
-          onClick={() => !expandedView && setIsExpanded(true)}
-          className={`relative w-full overflow-hidden ${!expandedView ? 'cursor-zoom-in' : ''}`}
-          title={!expandedView ? 'Click chart to expand and inspect exact figures' : undefined}
+          onClick={() => !isFullPage && navigateOrSelect()}
+          className={`relative w-full overflow-hidden ${!isFullPage ? 'cursor-pointer' : ''}`}
+          title={!isFullPage ? 'Click to open full chart page' : undefined}
         >
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className={`w-full overflow-visible ${expandedView ? 'h-72 sm:h-80' : 'h-48'}`}
+            className={`w-full overflow-visible ${isFullPage ? 'h-72 sm:h-96' : 'h-48'}`}
           >
-            {[0, 0.5, 1].map((t, idx) => {
+            {[0, 0.25, 0.5, 0.75, 1].map((t, idx) => {
+              if (!isFullPage && idx % 2 === 1) return null;
               const lineY = paddingY + t * (height - paddingY * 2);
               const tickVal = Math.round(maxValue * (1 - t));
               return (
@@ -280,8 +400,8 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                     className="text-slate-100 dark:text-slate-800"
                     strokeDasharray="4 4"
                   />
-                  {expandedView && (
-                    <text x={4} y={lineY + 3} fontSize="8.5" className="fill-slate-400 font-mono">
+                  {isFullPage && (
+                    <text x={2} y={lineY + 3} fontSize="8.5" className="fill-slate-400 font-mono">
                       ₦{tickVal >= 1000 ? `${Math.round(tickVal / 1000)}k` : tickVal}
                     </text>
                   )}
@@ -293,7 +413,7 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
               const val = Math.max(0, activeTab === 'profit' ? d.profit : d.revenue);
               const chartWidth = width - paddingX * 2;
               const slotWidth = chartWidth / data.length;
-              const barWidth = Math.min(34, slotWidth * 0.6);
+              const barWidth = Math.min(36, slotWidth * 0.6);
               const x = paddingX + i * slotWidth + (slotWidth - barWidth) / 2;
               const usableH = height - paddingY * 2;
               const barH = Math.max(4, (val / maxValue) * usableH);
@@ -306,7 +426,7 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                   onMouseLeave={() => setHoverIndex(null)}
                   onClick={(e) => {
                     e.stopPropagation();
-                    openPointDetail(i);
+                    navigateOrSelect(i);
                   }}
                   className="cursor-pointer"
                 >
@@ -320,13 +440,13 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                     opacity={activeIdx === i ? 1 : 0.85}
                     className="transition-all"
                   />
-                  {expandedView && val > 0 && (
+                  {isFullPage && val > 0 && (
                     <text
                       x={x + barWidth / 2}
-                      y={y - 6}
+                      y={y - 7}
                       textAnchor="middle"
-                      fontSize="8.5"
-                      className="fill-slate-300 font-mono font-bold"
+                      fontSize="9"
+                      className="fill-slate-600 dark:fill-slate-300 font-mono font-bold"
                     >
                       {val >= 1000 ? `₦${(val / 1000).toFixed(0)}k` : `₦${val}`}
                     </text>
@@ -365,7 +485,7 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
             <>
               <svg
                 viewBox="0 0 180 180"
-                className={`${expandedView ? 'w-64 h-64' : 'w-44 h-44'} shrink-0`}
+                className={`${isFullPage ? 'w-64 h-64 sm:w-72 sm:h-72' : 'w-44 h-44'} shrink-0`}
               >
                 {pieSlices.map((s, i) =>
                   s.path ? (
@@ -377,7 +497,7 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                       strokeWidth={activeIdx === i ? '3' : '1.5'}
                       onMouseEnter={() => setHoverIndex(i)}
                       onMouseLeave={() => setHoverIndex(null)}
-                      onClick={() => openPointDetail(i)}
+                      onClick={() => navigateOrSelect(i)}
                       className="cursor-pointer transition-opacity hover:opacity-90"
                     />
                   ) : null
@@ -402,7 +522,7 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
                     key={i}
                     onMouseEnter={() => setHoverIndex(i)}
                     onMouseLeave={() => setHoverIndex(null)}
-                    onClick={() => openPointDetail(i)}
+                    onClick={() => navigateOrSelect(i)}
                     className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border transition-colors text-left ${
                       activeIdx === i
                         ? 'border-emerald-500 bg-emerald-500/15'
@@ -426,214 +546,73 @@ export const ProfitLineChart: React.FC<ProfitLineChartProps> = ({ data, canViewP
           )}
         </div>
       )}
-    </>
-  );
 
-  const renderControls = () => (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex bg-slate-100 dark:bg-navy-950 p-1 rounded-xl text-xs font-bold">
-        <button
-          type="button"
-          onClick={() => setChartType('line')}
-          className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all ${
-            chartType === 'line'
-              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <LineIcon className="w-3.5 h-3.5" />
-          <span>Line</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setChartType('bar')}
-          className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all ${
-            chartType === 'bar'
-              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <BarChart2 className="w-3.5 h-3.5" />
-          <span>Bar</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setChartType('pie')}
-          className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all ${
-            chartType === 'pie'
-              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <PieIcon className="w-3.5 h-3.5" />
-          <span>Pie</span>
-        </button>
-      </div>
+      {/* Full-Page Selected Day Highlight + Complete Table */}
+      {isFullPage && (
+        <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+          {selectedDay && (
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-emerald-500 block">Selected Day</span>
+                <strong className="text-sm text-slate-900 dark:text-white">{selectedDay.label}</strong>
+              </div>
+              <div className="flex gap-6 font-mono">
+                <div>
+                  <span className="text-[10px] text-slate-400 block">Revenue</span>
+                  <strong className="text-blue-500">{formatNaira(selectedDay.revenue)}</strong>
+                </div>
+                {canViewProfit && (
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Net Profit</span>
+                    <strong className="text-emerald-500">{formatNaira(selectedDay.profit)}</strong>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
-      <div className="flex bg-slate-100 dark:bg-navy-950 p-1 rounded-xl text-xs font-bold">
-        {canViewProfit && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('profit')}
-            className={`px-3 py-1 rounded-lg transition-all ${
-              activeTab === 'profit'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Net Profit
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setActiveTab('revenue')}
-          className={`px-3 py-1 rounded-lg transition-all ${
-            activeTab === 'revenue'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'
-          }`}
-        >
-          Revenue
-        </button>
-      </div>
-
-      {!isExpanded && (
-        <button
-          type="button"
-          onClick={() => setIsExpanded(true)}
-          className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-500 text-xs font-bold flex items-center gap-1"
-          title="Expand chart to view accurate breakdown"
-        >
-          <Maximize2 className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Expand</span>
-        </button>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-navy-950 text-slate-500 text-[10px] uppercase font-bold">
+                <tr>
+                  <th className="px-4 py-2.5">Day</th>
+                  <th className="px-4 py-2.5 text-right">Revenue (₦)</th>
+                  {canViewProfit && <th className="px-4 py-2.5 text-right">Net Profit (₦)</th>}
+                  <th className="px-4 py-2.5 text-right">Share</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {data.map((row, idx) => {
+                  const metricVal = Math.max(0, activeTab === 'profit' ? row.profit : row.revenue);
+                  const pct = totalSum > 0 ? ((metricVal / totalSum) * 100).toFixed(1) : '0.0';
+                  return (
+                    <tr
+                      key={idx}
+                      onClick={() => setSelectedIndex(idx)}
+                      className={`cursor-pointer transition-colors ${
+                        selectedIndex === idx
+                          ? 'bg-emerald-500/15'
+                          : 'hover:bg-slate-50 dark:hover:bg-navy-950/60'
+                      }`}
+                    >
+                      <td className="px-4 py-2.5 font-bold text-slate-900 dark:text-white">{row.label}</td>
+                      <td className="px-4 py-2.5 text-right font-mono text-blue-600 dark:text-blue-400">
+                        {formatNaira(row.revenue)}
+                      </td>
+                      {canViewProfit && (
+                        <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatNaira(row.profit)}
+                        </td>
+                      )}
+                      <td className="px-4 py-2.5 text-right font-mono text-slate-500">{pct}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
-  );
-
-  return (
-    <>
-      <div className="w-full bg-white dark:bg-navy-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-emerald-500" />
-              <span>Trade Performance Stats Chart (Click any point to expand)</span>
-            </div>
-            <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
-              {activeTab === 'profit'
-                ? formatNaira(data.reduce((acc, curr) => acc + curr.profit, 0)) + ' Net Profit'
-                : formatNaira(data.reduce((acc, curr) => acc + curr.revenue, 0)) + ' Total Revenue'}
-            </div>
-          </div>
-
-          {renderControls()}
-        </div>
-
-        {renderChartBody(false)}
-      </div>
-
-      {/* EXPANDED INTERACTIVE CHART MODAL */}
-      {isExpanded && (
-        <div
-          onClick={() => setIsExpanded(false)}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6 animate-fadeIn"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-500">
-                  Expanded Accurate View • Last 7 Days
-                </span>
-                <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                  {activeTab === 'profit'
-                    ? formatNaira(data.reduce((acc, curr) => acc + curr.profit, 0)) + ' Net Profit'
-                    : formatNaira(data.reduce((acc, curr) => acc + curr.revenue, 0)) + ' Total Revenue'}
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {renderControls()}
-                <button
-                  type="button"
-                  onClick={() => setIsExpanded(false)}
-                  className="p-2 rounded-xl bg-slate-100 dark:bg-navy-950 text-slate-500 hover:text-white hover:bg-slate-800"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {renderChartBody(true)}
-
-            {selectedDay && (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-emerald-500 block">Selected Period</span>
-                  <strong className="text-sm text-slate-900 dark:text-white">{selectedDay.label}</strong>
-                </div>
-                <div className="flex gap-6 font-mono">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block">Revenue</span>
-                    <strong className="text-blue-500">{formatNaira(selectedDay.revenue)}</strong>
-                  </div>
-                  {canViewProfit && (
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Net Profit</span>
-                      <strong className="text-emerald-500">{formatNaira(selectedDay.profit)}</strong>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Exact Tabular Breakdown */}
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-navy-950 text-slate-500 text-[10px] uppercase font-bold">
-                  <tr>
-                    <th className="px-4 py-2.5">Day</th>
-                    <th className="px-4 py-2.5 text-right">Revenue (₦)</th>
-                    {canViewProfit && <th className="px-4 py-2.5 text-right">Net Profit (₦)</th>}
-                    <th className="px-4 py-2.5 text-right">Share</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {data.map((row, idx) => {
-                    const metricVal = Math.max(0, activeTab === 'profit' ? row.profit : row.revenue);
-                    const pct = totalSum > 0 ? ((metricVal / totalSum) * 100).toFixed(1) : '0.0';
-                    return (
-                      <tr
-                        key={idx}
-                        onClick={() => setSelectedIndex(idx)}
-                        className={`cursor-pointer transition-colors ${
-                          selectedIndex === idx
-                            ? 'bg-emerald-500/15'
-                            : 'hover:bg-slate-50 dark:hover:bg-navy-950/60'
-                        }`}
-                      >
-                        <td className="px-4 py-2 font-bold text-slate-900 dark:text-white">{row.label}</td>
-                        <td className="px-4 py-2 text-right font-mono text-blue-600 dark:text-blue-400">
-                          {formatNaira(row.revenue)}
-                        </td>
-                        {canViewProfit && (
-                          <td className="px-4 py-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                            {formatNaira(row.profit)}
-                          </td>
-                        )}
-                        <td className="px-4 py-2 text-right font-mono text-slate-500">{pct}%</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
   );
 };

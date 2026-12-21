@@ -6,6 +6,7 @@ import { CatalogProduct, TraderProfile } from '@/types';
 import { storage } from '@/lib/storage';
 import { scanMediaFileClient } from '@/lib/mediaSecurity';
 import { publishStorefrontToCloud } from '@/lib/storefrontSync';
+import { uploadVerifiedMediaToCloud } from '@/lib/mediaUploadClient';
 
 interface AddStockModalProps {
   isOpen: boolean;
@@ -91,22 +92,14 @@ export function AddStockModal({ isOpen, onClose, onProductAdded }: AddStockModal
 
     // Upload verified media silently in background for WhatsApp & Storefront sharing
     uploadedPublicUrlRef.current = '';
-    const formData = new FormData();
-    formData.append('file', file);
-    uploadPromiseRef.current = fetch('/api/upload-image', { method: 'POST', body: formData })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.publicUrl && typeof data.publicUrl === 'string') {
-          uploadedPublicUrlRef.current = data.publicUrl;
-          setImageUrl(data.publicUrl);
-          return data.publicUrl as string;
-        }
-        return null;
-      })
-      .catch((err) => {
-        console.log('Cloud upload fallback:', err);
-        return null;
-      });
+    uploadPromiseRef.current = uploadVerifiedMediaToCloud(file).then((publicUrl) => {
+      if (publicUrl) {
+        uploadedPublicUrlRef.current = publicUrl;
+        setImageUrl(publicUrl);
+        return publicUrl;
+      }
+      return null;
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {

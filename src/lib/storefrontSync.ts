@@ -24,6 +24,28 @@ export function buildStorefrontShareUrl(
   return `${cleanOrigin}/store${qs ? `?${qs}` : ''}`;
 }
 
+export async function createEncapsulatedStorefrontUrl(
+  origin: string,
+  profile?: { businessName?: string | null; phone?: string | null }
+): Promise<string> {
+  const fallback = buildStorefrontShareUrl(origin, profile);
+  try {
+    const res = await fetch('/api/s', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        shop: profile?.businessName?.trim() || undefined,
+        phone: profile?.phone?.trim() || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data?.shortPath) {
+      return `${origin.replace(/\/+$/, '')}${data.shortPath}`;
+    }
+  } catch {}
+  return fallback;
+}
+
 async function compressDataImageThumbnail(dataUrl: string, maxDim = 480): Promise<string> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return dataUrl;
   return new Promise((resolve) => {

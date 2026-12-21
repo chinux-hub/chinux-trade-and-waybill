@@ -56,17 +56,34 @@ function sanitizeSafeMediaUrl(url: unknown, maxDataLength = 85_000): string {
   return '';
 }
 
+function sanitizeSafeVideoUrl(url: unknown): string {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (
+    /^data:video\/(mp4|quicktime|webm)(?:;[^,]*)?;base64,[A-Za-z0-9+/=]+$/.test(trimmed) &&
+    trimmed.length <= 450_000
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed.slice(0, 1200);
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 function sanitizeCatalog(rawCatalog: unknown): any[] {
   if (!Array.isArray(rawCatalog)) return [];
-  // Cap catalog snapshot size to 100 items and strip unsafe/oversized URIs while allowing compact image fallbacks
+  // Cap catalog snapshot size to 100 items and strip unsafe/oversized URIs while keeping cloud video & compact fallbacks
   return rawCatalog.slice(0, 100).map((item: any) => {
     const img = sanitizeSafeMediaUrl(item?.imageUrl, 65_000);
-    const vid =
-      typeof item?.videoUrl === 'string' &&
-      !item.videoUrl.startsWith('data:') &&
-      !item.videoUrl.startsWith('blob:')
-        ? sanitizeSafeMediaUrl(item.videoUrl, 0)
-        : '';
+    const vid = sanitizeSafeVideoUrl(item?.videoUrl);
     return {
       id: String(item?.id || ''),
       name: String(item?.name || 'Wholesale Stock').slice(0, 120),

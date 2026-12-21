@@ -17,6 +17,7 @@ import { CatalogProduct, TraderProfile } from '@/types';
 import { storage } from '@/lib/storage';
 import { scanMediaFileClient } from '@/lib/mediaSecurity';
 import { publishStorefrontToCloud } from '@/lib/storefrontSync';
+import { uploadVerifiedMediaToCloud } from '@/lib/mediaUploadClient';
 
 export default function NewCatalogStockPage() {
   const router = useRouter();
@@ -97,21 +98,17 @@ export default function NewCatalogStockPage() {
       reader.readAsDataURL(file);
     }
 
-    // Background cloud upload for public WhatsApp & Storefront sharing
+    // Background cloud upload (direct signed URL + FormData fallback) for permanent Storefront & WhatsApp playback
     setIsUploadingMedia(true);
-    const formData = new FormData();
-    formData.append('file', file);
-    uploadPromiseRef.current = fetch('/api/upload-image', { method: 'POST', body: formData })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.publicUrl && typeof data.publicUrl === 'string') {
-          uploadedPublicUrlRef.current = data.publicUrl;
-          setMediaPreviewUrl(data.publicUrl);
-          return data.publicUrl as string;
+    uploadPromiseRef.current = uploadVerifiedMediaToCloud(file)
+      .then((publicUrl) => {
+        if (publicUrl) {
+          uploadedPublicUrlRef.current = publicUrl;
+          setMediaPreviewUrl(publicUrl);
+          return publicUrl;
         }
         return null;
       })
-      .catch(() => null)
       .finally(() => {
         setIsUploadingMedia(false);
       });

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   X,
   Building2,
@@ -14,6 +15,8 @@ import {
   Landmark,
   AlertCircle,
   Link2,
+  Receipt,
+  ArrowRight,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { BankTransaction, ConnectedBank, Waybill } from '@/types';
@@ -33,6 +36,7 @@ declare global {
 }
 
 export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onClose }) => {
+  const router = useRouter();
   const [profile, setProfile] = useState(storage.getProfile());
   const [bank, setBank] = useState<ConnectedBank | null>(storage.getConnectedBank());
   const [activeTab, setActiveTab] = useState<'account' | 'alerts' | 'ledger'>('account');
@@ -496,10 +500,14 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('alerts')}
-                    className="text-emerald-600 dark:text-emerald-400 font-bold text-xs hover:underline"
+                    onClick={() => {
+                      onClose();
+                      router.push('/logbook#receipt-upload');
+                    }}
+                    className="text-emerald-600 dark:text-emerald-400 font-bold text-xs hover:underline flex items-center gap-1"
                   >
-                    Paste Bank Credit Alert →
+                    <span>Upload Receipt to Sales</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -588,6 +596,21 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
                     <span>{isLaunchingMono ? 'Opening...' : 'Turn On Auto-Check'}</span>
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    router.push('/logbook#receipt-upload');
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 font-bold text-[11px] flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Receipt className="w-3.5 h-3.5" />
+                    <span>Upload Bank Receipt &amp; Link to Sales Records</span>
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </form>
             )}
           </>
@@ -641,6 +664,21 @@ export const BankConnectModal: React.FC<BankConnectModalProps> = ({ isOpen, onCl
             >
               <ArrowDownLeft className="w-4 h-4" />
               <span>{isParsingAlert ? 'Checking Alert...' : 'Record Payment & Clear Ugwo'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                router.push('/logbook#receipt-upload');
+              }}
+              className="w-full py-2.5 px-3 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-600 dark:text-blue-300 font-bold text-[11px] flex items-center justify-between transition-colors"
+            >
+              <span className="flex items-center gap-1.5">
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Have a Bank Receipt? Upload &amp; Link to Product Sale</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </form>
         )}

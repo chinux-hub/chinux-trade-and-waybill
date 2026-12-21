@@ -187,6 +187,8 @@ export function StockBroadcastModal({ product, isOpen, onClose }: StockBroadcast
   const [flyerSubHeader, setFlyerSubHeader] = useState('CHINUX VERIFIED WHOLESALE CATALOG');
   const [isCustomizingFlyer, setIsCustomizingFlyer] = useState(false);
   const [flyerPreviewUrl, setFlyerPreviewUrl] = useState<string | null>(null);
+  const [shortStoreUrl, setShortStoreUrl] = useState<string>('');
+  const [shortProductUrls, setShortProductUrls] = useState<Record<string, string>>({});
 
   // 📱 Device Gallery Organizer States (Photos & Videos)
   const [sourceTab, setSourceTab] = useState<'catalog' | 'gallery'>('catalog');
@@ -458,49 +460,73 @@ ${itemsList}
   const storeParams = new URLSearchParams();
   if (profile.businessName) storeParams.set('shop', profile.businessName);
   if (profile.phone) storeParams.set('phone', profile.phone);
+  const fallbackStorefrontUrl = `${baseStorefrontUrl}${storeParams.toString() ? `?${storeParams.toString()}` : ''}`;
+  const storefrontUrl = shortStoreUrl || fallbackStorefrontUrl;
 
-  // Encode lightweight portable catalog snapshot so ANY device opening this link gets the full inventory
-  const broadcastItems = selectedProducts.length > 0 ? selectedProducts : catalog;
-  if (broadcastItems.length > 0) {
-    try {
-      const compactItems = broadcastItems.slice(0, 8).map((p) => ({
-        id: p.id,
-        n: p.name,
-        w: p.wholesalePrice,
-        c: p.category,
-        i: p.imageUrl && p.imageUrl.startsWith('http') ? p.imageUrl : undefined,
-        v: p.videoUrl && p.videoUrl.startsWith('http') ? p.videoUrl : undefined,
-      }));
-      const serialized = btoa(unescape(encodeURIComponent(JSON.stringify(compactItems))));
-      storeParams.set('catalog_data', serialized);
-    } catch (e) {}
-  }
-  const storefrontUrl = `${baseStorefrontUrl}?${storeParams.toString()}`;
+  // Generate short encapsulated /s/<code> links whenever modal opens or catalog selection changes
+  useEffect(() => {
+    if (!isOpen || !origin) return;
+
+    fetch('/api/s', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        shop: profile.businessName || undefined,
+        phone: profile.phone || undefined,
+      }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.shortPath) setShortStoreUrl(`${origin}${d.shortPath}`);
+      })
+      .catch(() => {});
+
+    selectedProducts.slice(0, 12).forEach((prod) => {
+      const priceStr = includePrice ? formatNaira(prod.wholesalePrice) : '';
+      const cacheKey = `${prod.id}_${includePrice ? '1' : '0'}`;
+      if (shortProductUrls[cacheKey]) return;
+
+      fetch('/api/s', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product: prod.id,
+          title: prod.name,
+          cat: prod.category,
+          price: priceStr || undefined,
+          img: prod.imageUrl && prod.imageUrl.startsWith('http') ? prod.imageUrl : undefined,
+          video: prod.videoUrl && prod.videoUrl.startsWith('http') ? prod.videoUrl : undefined,
+          shop: profile.businessName || undefined,
+          phone: profile.phone || undefined,
+        }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.shortPath) {
+            setShortProductUrls((prev) => ({ ...prev, [cacheKey]: `${origin}${d.shortPath}` }));
+          }
+        })
+        .catch(() => {});
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, selectedProductIds.join(','), includePrice, profile.businessName, profile.phone, origin]);
 
   // Total slides = Selected products + 1 final slide (solely for the storefront link)
   const totalSlides = selectedProducts.length + 1;
   const isFinalSlide = activeSlideIndex === selectedProducts.length;
   const currentProduct = !isFinalSlide ? selectedProducts[activeSlideIndex] : null;
 
-  // Generate concise text for each slide (STRICTLY complying with WhatsApp 10-line / 700-char limit)
+  // Generate concise text for each slide using compact encapsulated /s/<code> links
   const getProductSlideText = (prod: CatalogProduct) => {
-    const params = new URLSearchParams();
-    params.set('product', prod.id);
-    params.set('title', prod.name);
-    params.set('cat', prod.category);
-    if (includePrice) {
-      params.set('price', formatNaira(prod.wholesalePrice));
+    const cacheKey = `${prod.id}_${includePrice ? '1' : '0'}`;
+    let productUrl = shortProductUrls[cacheKey];
+    if (!productUrl) {
+      const params = new URLSearchParams();
+      params.set('product', prod.id);
+      if (profile.businessName) params.set('shop', profile.businessName);
+      if (profile.phone) params.set('phone', profile.phone);
+      productUrl = `${origin}/store?${params.toString()}`;
     }
-    if (prod.imageUrl && prod.imageUrl.startsWith('http')) {
-      params.set('img', prod.imageUrl);
-    }
-    if (profile.businessName) {
-      params.set('shop', profile.businessName);
-    }
-    if (profile.phone) {
-      params.set('phone', profile.phone);
-    }
-    const productUrl = `${origin}/store?${params.toString()}`;
 
     if (includePrice) {
       return `📦 *${prod.name}*
@@ -1001,8 +1027,10 @@ ${items}
   // 🌐 MULTI-CHANNEL SOCIAL MEDIA SHARING HANDLERS
   // ==============================================================
   const handleShareToFacebook = (prod?: CatalogProduct | null) => {
+    const cacheKey = prod ? `${prod.id}_${includePrice ? '1' : '0'}` : '';
     const targetUrl = prod
-      ? `${origin}/store?product=${prod.id}&title=${encodeURIComponent(prod.name)}&shop=${encodeURIComponent(profile.businessName || '')}&phone=${encodeURIComponent(profile.phone || '')}`
+      ? shortProductUrls[cacheKey] ||
+        `${origin}/store?product=${prod.id}&shop=${encodeURIComponent(profile.businessName || '')}&phone=${encodeURIComponent(profile.phone || '')}`
       : storefrontUrl;
     const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(targetUrl)}`;
     window.open(fbShareUrl, '_blank', 'width=620,height=520');

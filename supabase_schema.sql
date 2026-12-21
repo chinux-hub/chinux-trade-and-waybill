@@ -307,3 +307,19 @@ CREATE INDEX IF NOT EXISTS idx_bank_transactions_shop_key ON public.bank_transac
 CREATE INDEX IF NOT EXISTS idx_bank_transactions_created_at ON public.bank_transactions(created_at DESC);
 
 ALTER TABLE public.bank_transactions ENABLE ROW LEVEL SECURITY;
+
+-- 12. Short Encapsulated Share Links (/s/[code]) for Storefronts & Products
+CREATE TABLE IF NOT EXISTS public.short_links (
+    code TEXT PRIMARY KEY,
+    shop TEXT DEFAULT '',
+    phone TEXT DEFAULT '',
+    product_id TEXT DEFAULT '',
+    title TEXT DEFAULT '',
+    price TEXT DEFAULT '',
+    category TEXT DEFAULT '',
+    img TEXT DEFAULT '',
+    video TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.short_links ENABLE ROW LEVEL SECURITY;

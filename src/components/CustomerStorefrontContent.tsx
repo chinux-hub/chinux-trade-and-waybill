@@ -48,17 +48,37 @@ function getOrCreateVisitorCookie(): string {
   return newId;
 }
 
-export default function CustomerStorefrontContent() {
+function getPlayableVideoSrc(url?: string | null): string {
+  if (!url) return '';
+  return url.trim();
+}
+
+export interface InitialStorefrontQuery {
+  product?: string;
+  title?: string;
+  price?: string;
+  img?: string;
+  video?: string;
+  shop?: string;
+  phone?: string;
+  cat?: string;
+}
+
+export default function CustomerStorefrontContent({
+  initialQuery,
+}: {
+  initialQuery?: InitialStorefrontQuery;
+} = {}) {
   const [isMounted, setIsMounted] = useState(false);
   const searchParams = useSearchParams();
-  const highlightProductId = searchParams.get('product') || searchParams.get('id');
-  const paramTitle = searchParams.get('title');
-  const paramPrice = searchParams.get('price');
-  const paramImg = searchParams.get('img');
-  const paramVideo = searchParams.get('video');
-  const paramShop = searchParams.get('shop');
-  const paramPhone = searchParams.get('phone');
-  const paramCat = searchParams.get('cat');
+  const highlightProductId = searchParams.get('product') || searchParams.get('id') || initialQuery?.product || null;
+  const paramTitle = searchParams.get('title') || initialQuery?.title || null;
+  const paramPrice = searchParams.get('price') || initialQuery?.price || null;
+  const paramImg = searchParams.get('img') || initialQuery?.img || null;
+  const paramVideo = searchParams.get('video') || initialQuery?.video || null;
+  const paramShop = searchParams.get('shop') || initialQuery?.shop || null;
+  const paramPhone = searchParams.get('phone') || initialQuery?.phone || null;
+  const paramCat = searchParams.get('cat') || initialQuery?.cat || null;
 
   const [profile, setProfile] = useState<TraderProfile>(() => storage.getProfile());
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
@@ -137,7 +157,21 @@ export default function CustomerStorefrontContent() {
         .then((data) => {
           if (data && data.success) {
             if (Array.isArray(data.catalog) && data.catalog.length > 0) {
-              setCatalog(data.catalog);
+              // Merge API catalog cleanly while keeping any local videoUrl/imageUrl fallback if server item omitted it
+              setCatalog((prevLocal) => {
+                const localMap = new Map(prevLocal.map((item) => [item.id, item]));
+                return data.catalog.map((srv: CatalogProduct) => {
+                  const local = localMap.get(srv.id);
+                  const mergedVideo = srv.videoUrl || local?.videoUrl || '';
+                  const mergedImage = srv.imageUrl || local?.imageUrl || '';
+                  return {
+                    ...srv,
+                    imageUrl: mergedImage,
+                    videoUrl: mergedVideo,
+                    mediaType: mergedVideo ? 'video' : srv.mediaType || local?.mediaType || 'image',
+                  };
+                });
+              });
             }
             if (data.businessName) {
               setProfile((prev) => ({ ...prev, businessName: data.businessName }));
@@ -413,25 +447,64 @@ export default function CustomerStorefrontContent() {
     window.open(url, '_blank');
   };
 
-  const handleCopyProductLink = (prod: CatalogProduct) => {
-    const productParams = new URLSearchParams();
-    productParams.set('product', prod.id);
-    productParams.set('title', prod.name);
-    productParams.set('price', formatNaira(prod.wholesalePrice));
-    if (prod.imageUrl && prod.imageUrl.startsWith('http')) {
-      productParams.set('img', prod.imageUrl);
-    }
-    if (activeBusinessName) productParams.set('shop', activeBusinessName);
-    if (activePhone) productParams.set('phone', activePhone);
+  const handleCopyProductLink = async (prod: CatalogProduct) => {
+    const payload = {
+      product: prod.id,
+      title: prod.name,
+      price: formatNaira(prod.wholesalePrice),
+      cat: prod.category,
+      img: prod.imageUrl && prod.imageUrl.startsWith('http') ? prod.imageUrl : undefined,
+      video: prod.videoUrl && prod.videoUrl.startsWith('http') ? prod.videoUrl : undefined,
+      shop: activeBusinessName || undefined,
+      phone: activePhone || undefined,
+    };
 
-    const url = `${origin}/store?${productParams.toString()}`;
+    let url = '';
+    try {
+      const res = await fetch('/api/s', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data?.shortPath) {
+        url = `${origin}${data.shortPath}`;
+      }
+    } catch {}
+
+    if (!url) {
+      const productParams = new URLSearchParams();
+      productParams.set('product', prod.id);
+      productParams.set('title', prod.name);
+      productParams.set('price', formatNaira(prod.wholesalePrice));
+      if (activeBusinessName) productParams.set('shop', activeBusinessName);
+      if (activePhone) productParams.set('phone', activePhone);
+      url = `${origin}/store?${productParams.toString()}`;
+    }
+
     navigator.clipboard.writeText(url);
     setCopiedProductId(prod.id);
     setTimeout(() => setCopiedProductId(null), 2500);
   };
 
-  const handleCopyStorefrontLink = () => {
-    navigator.clipboard.writeText(storefrontUrl);
+  const handleCopyStorefrontLink = async () => {
+    let url = storefrontUrl;
+    try {
+      const res = await fetch('/api/s', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          shop: paramShop || profile?.businessName || undefined,
+          phone: paramPhone || profile?.phone || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data?.shortPath) {
+        url = `${origin}${data.shortPath}`;
+      }
+    } catch {}
+
+    navigator.clipboard.writeText(url);
     setCopiedStorefront(true);
     setTimeout(() => setCopiedStorefront(false), 2500);
   };
@@ -628,10 +701,13 @@ export default function CustomerStorefrontContent() {
               >
                 {featuredProduct.videoUrl || featuredProduct.mediaType === 'video' ? (
                   <video
-                    src={featuredProduct.videoUrl || featuredProduct.imageUrl}
+                    key={featuredProduct.videoUrl || featuredProduct.imageUrl}
+                    src={getPlayableVideoSrc(featuredProduct.videoUrl || featuredProduct.imageUrl)}
                     controls
                     playsInline
-                    className="w-full h-full object-cover"
+                    preload="metadata"
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full h-full object-cover bg-black"
                   />
                 ) : featuredProduct.imageUrl ? (
                   <>
@@ -964,15 +1040,22 @@ export default function CustomerStorefrontContent() {
                   {prod.videoUrl || prod.mediaType === 'video' ? (
                     <>
                       <video
-                        src={prod.videoUrl || prod.imageUrl}
+                        key={prod.videoUrl || prod.imageUrl}
+                        src={getPlayableVideoSrc(prod.videoUrl || prod.imageUrl)}
                         controls
                         muted
                         playsInline
                         preload="metadata"
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover bg-black"
                       />
-                      <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-indigo-600/90 text-white text-[9px] font-black uppercase flex items-center gap-1 shadow">
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenLightbox(prod);
+                        }}
+                        className="absolute top-2 right-2 px-2 py-1 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white text-[9px] font-black uppercase flex items-center gap-1 shadow cursor-pointer"
+                      >
                         <Maximize2 className="w-3 h-3" />
                         <span>5s Clip</span>
                       </span>
@@ -1077,12 +1160,13 @@ export default function CustomerStorefrontContent() {
                   >
                     {prod.videoUrl || prod.mediaType === 'video' ? (
                       <video
-                        src={prod.videoUrl || prod.imageUrl}
+                        key={prod.videoUrl || prod.imageUrl}
+                        src={getPlayableVideoSrc(prod.videoUrl || prod.imageUrl)}
                         muted
                         loop
                         playsInline
                         preload="metadata"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover bg-black"
                       />
                     ) : prod.imageUrl ? (
                       <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
@@ -1159,14 +1243,21 @@ export default function CustomerStorefrontContent() {
                   {prod.videoUrl || prod.mediaType === 'video' ? (
                     <>
                       <video
-                        src={prod.videoUrl || prod.imageUrl}
+                        key={prod.videoUrl || prod.imageUrl}
+                        src={getPlayableVideoSrc(prod.videoUrl || prod.imageUrl)}
                         controls
                         playsInline
                         preload="metadata"
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover bg-black"
                       />
-                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-indigo-600/90 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm">
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenLightbox(prod);
+                        }}
+                        className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm cursor-pointer"
+                      >
                         <Maximize2 className="w-3 h-3" />
                         <span>Full Screen</span>
                       </span>
@@ -1362,10 +1453,12 @@ export default function CustomerStorefrontContent() {
             <div className="flex-1 bg-black flex items-center justify-center overflow-hidden p-2 sm:p-4 min-h-[260px]">
               {lightboxProduct.videoUrl || lightboxProduct.mediaType === 'video' ? (
                 <video
-                  src={lightboxProduct.videoUrl || lightboxProduct.imageUrl}
+                  key={lightboxProduct.videoUrl || lightboxProduct.imageUrl}
+                  src={getPlayableVideoSrc(lightboxProduct.videoUrl || lightboxProduct.imageUrl)}
                   controls
                   autoPlay
                   playsInline
+                  preload="auto"
                   className="max-h-[65vh] w-auto max-w-full rounded-xl object-contain"
                 />
               ) : lightboxProduct.imageUrl ? (

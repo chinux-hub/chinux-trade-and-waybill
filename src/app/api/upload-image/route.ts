@@ -9,6 +9,57 @@ import {
   scanMediaBytes,
 } from '@/lib/mediaSecurity';
 
+async function ensureBucketReady(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  bucket: string
+) {
+  try {
+    await supabaseAdmin.storage.updateBucket(bucket, {
+      public: true,
+      fileSizeLimit: 20 * 1024 * 1024,
+    });
+  } catch {
+    try {
+      await supabaseAdmin.storage.createBucket(bucket, {
+        public: true,
+        fileSizeLimit: 20 * 1024 * 1024,
+      });
+    } catch {}
+  }
+}
+
+async function uploadToPublicBucket(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  cleanName: string,
+  buffer: Buffer,
+  contentType: string
+): Promise<{ publicUrl?: string; error?: string }> {
+  const buckets = ['product-photos', 'product-media'];
+
+  for (const bucket of buckets) {
+    let { error } = await supabaseAdmin.storage.from(bucket).upload(cleanName, buffer, {
+      contentType,
+      upsert: true,
+    });
+
+    if (error) {
+      await ensureBucketReady(supabaseAdmin, bucket);
+      const retry = await supabaseAdmin.storage.from(bucket).upload(cleanName, buffer, {
+        contentType,
+        upsert: true,
+      });
+      error = retry.error;
+    }
+
+    if (!error) {
+      const { data: pubData } = supabaseAdmin.storage.from(bucket).getPublicUrl(cleanName);
+      return { publicUrl: pubData.publicUrl };
+    }
+  }
+
+  return { error: 'Cloud storage rejected the upload.' };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
@@ -27,9 +78,60 @@ export async function POST(req: NextRequest) {
 
     const contentType = req.headers.get('content-type') || '';
 
-    // Handle JSON payload with base64 data
+    // Handle JSON payload (either signed-upload handshake OR base64 data)
     if (contentType.includes('application/json')) {
-      const { base64, filename } = await req.json();
+      const payload = await req.json();
+
+      // Signed direct-to-Supabase upload URL for larger 5s videos / photos
+      if (payload?.action === 'get_signed_upload') {
+        const mime = String(payload?.mimeType || '').toLowerCase().trim();
+        const size = Number(payload?.size || 0);
+        const origName = String(payload?.filename || 'media');
+
+        const mimeToExt: Record<string, { ext: string; kind: 'image' | 'video' }> = {
+          'image/jpeg': { ext: 'jpg', kind: 'image' },
+          'image/jpg': { ext: 'jpg', kind: 'image' },
+          'image/png': { ext: 'png', kind: 'image' },
+          'image/webp': { ext: 'webp', kind: 'image' },
+          'image/gif': { ext: 'gif', kind: 'image' },
+          'image/heic': { ext: 'heic', kind: 'image' },
+          'video/mp4': { ext: 'mp4', kind: 'video' },
+          'video/quicktime': { ext: 'mov', kind: 'video' },
+          'video/webm': { ext: 'webm', kind: 'video' },
+        };
+
+        const resolved = mimeToExt[mime];
+        if (!resolved) {
+          return NextResponse.json({ error: 'Unsupported media format for signed upload.' }, { status: 400 });
+        }
+        if (size <= 0 || size > MAX_VIDEO_SIZE_MB * 1024 * 1024) {
+          return NextResponse.json({ error: `Media exceeds ${MAX_VIDEO_SIZE_MB}MB limit.` }, { status: 413 });
+        }
+
+        const safeBase = origName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32) || 'media';
+        const cleanName = `prod_${safeBase}_${Date.now()}.${resolved.ext}`;
+
+        for (const bucket of ['product-photos', 'product-media']) {
+          await ensureBucketReady(supabaseAdmin, bucket);
+          const { data: signedData, error: sigErr } = await supabaseAdmin.storage
+            .from(bucket)
+            .createSignedUploadUrl(cleanName);
+          if (!sigErr && signedData?.signedUrl) {
+            const { data: pubData } = supabaseAdmin.storage.from(bucket).getPublicUrl(cleanName);
+            return NextResponse.json({
+              success: true,
+              signedUrl: signedData.signedUrl,
+              publicUrl: pubData.publicUrl,
+              contentType: mime,
+              mediaType: resolved.kind,
+            });
+          }
+        }
+
+        return NextResponse.json({ error: 'Signed upload unavailable' }, { status: 500 });
+      }
+
+      const { base64, filename } = payload;
       if (!base64 || typeof base64 !== 'string') {
         return NextResponse.json({ error: 'No media data provided' }, { status: 400 });
       }
@@ -88,23 +190,14 @@ export async function POST(req: NextRequest) {
         .slice(0, 40);
       const cleanName = `prod_${cleanSafeFilename}_${Date.now()}.${scan.ext}`;
 
-      const { error } = await supabaseAdmin.storage
-        .from('product-photos')
-        .upload(cleanName, buffer, {
-          contentType: scan.detectedMime,
-          upsert: true,
-        });
-
-      if (error) {
-        console.error('Supabase storage upload error:', error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+      const uploaded = await uploadToPublicBucket(supabaseAdmin, cleanName, buffer, scan.detectedMime);
+      if (!uploaded.publicUrl) {
+        return NextResponse.json({ error: uploaded.error || 'Storage upload failed' }, { status: 500 });
       }
-
-      const { data: pubData } = supabaseAdmin.storage.from('product-photos').getPublicUrl(cleanName);
 
       return NextResponse.json({
         success: true,
-        publicUrl: pubData.publicUrl,
+        publicUrl: uploaded.publicUrl,
         path: cleanName,
         mediaType: scan.kind,
       });
@@ -155,24 +248,14 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanName = `prod_${Date.now()}_${Math.floor(Math.random() * 10000)}.${scan.ext}`;
-
-    const { error } = await supabaseAdmin.storage
-      .from('product-photos')
-      .upload(cleanName, buffer, {
-        contentType: scan.detectedMime,
-        upsert: true,
-      });
-
-    if (error) {
-      console.error('Supabase storage upload error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    const uploaded = await uploadToPublicBucket(supabaseAdmin, cleanName, buffer, scan.detectedMime);
+    if (!uploaded.publicUrl) {
+      return NextResponse.json({ error: uploaded.error || 'Storage upload failed' }, { status: 500 });
     }
-
-    const { data: pubData } = supabaseAdmin.storage.from('product-photos').getPublicUrl(cleanName);
 
     return NextResponse.json({
       success: true,
-      publicUrl: pubData.publicUrl,
+      publicUrl: uploaded.publicUrl,
       path: cleanName,
       mediaType: scan.kind,
     });

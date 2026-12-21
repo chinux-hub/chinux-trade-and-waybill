@@ -8,6 +8,7 @@ import { TraderProfile, OgaPermissions, AutoMessagingSettings } from '@/types';
 import { StorefrontQrCard } from '@/components/StorefrontQrCard';
 import { playTradeBillAlarmTone, showTradeBillStatusNotification } from '@/components/StatusAlarmManager';
 import { scanMediaFileClient } from '@/lib/mediaSecurity';
+import { createEncapsulatedStorefrontUrl } from '@/lib/storefrontSync';
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
@@ -16,9 +17,16 @@ export default function SettingsPage() {
   const [newAlarmTime, setNewAlarmTime] = useState('14:00');
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [logoError, setLogoError] = useState('');
+  const [shortQrUrl, setShortQrUrl] = useState('');
 
   useEffect(() => {
-    setProfile(storage.getProfile());
+    const p = storage.getProfile();
+    setProfile(p);
+    if (typeof window !== 'undefined' && (p.businessName || p.phone)) {
+      createEncapsulatedStorefrontUrl(window.location.origin, p)
+        .then((u) => setShortQrUrl(u))
+        .catch(() => {});
+    }
   }, []);
 
   const isApprentice = profile.activeRole === 'apprentice' || profile.isApprenticeAccount;
@@ -915,10 +923,13 @@ export default function SettingsPage() {
 
           {/* Storefront QR Code Generator */}
           <StorefrontQrCard
-            storefrontUrl={`${origin}/store?${new URLSearchParams({
-              ...(profile.businessName ? { shop: profile.businessName } : {}),
-              ...(profile.phone ? { phone: profile.phone } : {}),
-            }).toString()}`}
+            storefrontUrl={
+              shortQrUrl ||
+              `${origin}/store?${new URLSearchParams({
+                ...(profile.businessName ? { shop: profile.businessName } : {}),
+                ...(profile.phone ? { phone: profile.phone } : {}),
+              }).toString()}`
+            }
             businessName={profile.businessName}
             brandLogoUrl={profile.brandLogoUrl}
           />

@@ -38,7 +38,8 @@ export default function RootLayout({
   const pathname = usePathname();
 
   const isAdminPage = pathname?.startsWith('/admin');
-  const isStorePage = pathname === '/store' || pathname?.startsWith('/store');
+  const isStorePage =
+    pathname === '/store' || pathname?.startsWith('/store') || pathname?.startsWith('/s/');
   const isPublicLanding =
     pathname === '/' ||
     pathname === '/welcome' ||

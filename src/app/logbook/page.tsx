@@ -1,27 +1,31 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
   Plus,
-  DollarSign,
   TrendingUp,
-  Lock,
-  CheckCircle2,
   ArrowLeft,
-  ShieldAlert,
-  Download,
   FileSpreadsheet,
   Printer,
+  Upload,
+  Receipt,
+  CheckCircle2,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  AlertCircle,
 } from 'lucide-react';
 import { storage } from '@/lib/storage';
-import { SalesLog, TraderProfile } from '@/types';
+import { CatalogProduct, SalesLog, TraderProfile } from '@/types';
 import { formatNaira } from '@/lib/formatters';
+import { extractReceiptAndWipe, ExtractedReceiptData } from '@/lib/receiptOcr';
 
 export default function LogbookPage() {
   const [profile, setProfile] = useState<TraderProfile>(storage.getProfile());
   const [sales, setSales] = useState<SalesLog[]>([]);
+  const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
 
   // Form states
   const [productName, setProductName] = useState('');
@@ -32,9 +36,23 @@ export default function LogbookPage() {
   const [customerName, setCustomerName] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Bank Receipt Extractor (ephemeral, zero file retention) + Product Linker
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
+  const [isScanningReceipt, setIsScanningReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState('');
+  const [extractedReceipt, setExtractedReceipt] = useState<ExtractedReceiptData | null>(null);
+  const [receiptAmountInput, setReceiptAmountInput] = useState('');
+  const [receiptCustomerInput, setReceiptCustomerInput] = useState('');
+  const [receiptRefInput, setReceiptRefInput] = useState('');
+  const [linkedProductId, setLinkedProductId] = useState('');
+  const [linkedCustomProduct, setLinkedCustomProduct] = useState('');
+  const [linkedQty, setLinkedQty] = useState('1');
+  const [receiptSavedMsg, setReceiptSavedMsg] = useState('');
+
   const refreshData = () => {
     setProfile(storage.getProfile());
     setSales(storage.getSalesLogs());
+    setCatalog(storage.getCatalog());
   };
 
   useEffect(() => {
@@ -153,6 +171,112 @@ export default function LogbookPage() {
     setCustomerName('');
   };
 
+  const handleUploadReceiptFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
+    if (!file) return;
+
+    setReceiptError('');
+    setReceiptSavedMsg('');
+    setIsScanningReceipt(true);
+
+    try {
+      const extracted = await extractReceiptAndWipe(file);
+      setExtractedReceipt(extracted);
+      setReceiptAmountInput(extracted.amount > 0 ? String(extracted.amount) : '');
+      setReceiptCustomerInput(extracted.senderName);
+      setReceiptRefInput(extracted.reference);
+
+      const firstProd = catalog[0];
+      if (firstProd && !linkedProductId) {
+        setLinkedProductId(firstProd.id);
+      }
+    } catch (err: any) {
+      setReceiptError(err?.message || 'Could not read receipt text.');
+      setExtractedReceipt(null);
+    } finally {
+      // Clear file input immediately so no file handle/buffer remains anywhere
+      inputEl.value = '';
+      setIsScanningReceipt(false);
+    }
+  };
+
+  const handleSaveReceiptToSales = (e: React.FormEvent) => {
+    e.preventDefault();
+    setReceiptError('');
+    setReceiptSavedMsg('');
+
+    const check = storage.checkCanPerformDailyAction();
+    if (!check.allowed) {
+      setReceiptError(check.reason || 'Daily action limit reached. Upgrade to Pro for unlimited entries.');
+      window.dispatchEvent(new CustomEvent('chinux-open-subscription'));
+      return;
+    }
+
+    const totalAmt = parseFloat(receiptAmountInput) || 0;
+    const qty = Math.max(1, parseInt(linkedQty, 10) || 1);
+    const chosenProd = catalog.find((p) => p.id === linkedProductId);
+    const itemName = chosenProd?.name || linkedCustomProduct.trim();
+
+    if (totalAmt <= 0) {
+      setReceiptError('Enter or verify the transfer amount from the receipt.');
+      return;
+    }
+    if (!itemName) {
+      setReceiptError('Select a product from your catalog or type the item sold.');
+      return;
+    }
+
+    const unitSell = Math.round(totalAmt / qty);
+    const unitCost = chosenProd?.wholesalePrice
+      ? Math.round(chosenProd.wholesalePrice * 0.8)
+      : Math.round(unitSell * 0.78);
+    const totalCost = unitCost * qty;
+    const netProfit = totalAmt - totalCost;
+    const margin = totalAmt > 0 ? Number(((netProfit / totalAmt) * 100).toFixed(1)) : 0;
+    const actor = isOga ? profile.ownerName || 'Oga' : 'Apprentice';
+
+    const newSale: SalesLog = {
+      id: 'sale-' + Date.now(),
+      date: new Date().toISOString(),
+      productName: `${itemName} (Receipt Ref: ${receiptRefInput || 'BANK'})`,
+      costPrice: unitCost,
+      sellingPrice: unitSell,
+      quantity: qty,
+      totalRevenue: totalAmt,
+      totalCost,
+      netProfit,
+      profitMarginPercent: margin,
+      paymentMethod: 'transfer',
+      customerName: receiptCustomerInput.trim() || 'Bank Transfer Customer',
+      loggedBy: `${actor} • Receipt Scan`,
+    };
+
+    storage.addSaleLog(newSale);
+    storage.incrementDailyUsage();
+
+    if (chosenProd) {
+      const nextStock = Math.max(0, chosenProd.stockCount - qty);
+      storage.updateCatalogProduct({
+        ...chosenProd,
+        stockCount: nextStock,
+        isAvailable: nextStock > 0,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    refreshData();
+    setExtractedReceipt(null);
+    setReceiptAmountInput('');
+    setReceiptCustomerInput('');
+    setReceiptRefInput('');
+    setLinkedCustomProduct('');
+    setLinkedQty('1');
+    setReceiptSavedMsg(
+      `Saved ${qty}x ${itemName} (${formatNaira(totalAmt)}) to Sales Records${chosenProd ? ' and updated catalog stock' : ''}. Receipt data cleared.`
+    );
+  };
+
   const totalRevAll = sales.reduce((acc, curr) => acc + curr.totalRevenue, 0);
   const totalCostAll = sales.reduce((acc, curr) => acc + curr.totalCost, 0);
   const totalProfitAll = sales.reduce((acc, curr) => acc + curr.netProfit, 0);
@@ -214,6 +338,193 @@ export default function LogbookPage() {
               : 'Oga privacy active'}
           </div>
         </div>
+      </div>
+
+      {/* Upload Bank Transaction Receipt -> Extract Text -> Delete File -> Link Product & Qty */}
+      <div
+        id="receipt-upload"
+        className="p-6 rounded-3xl bg-white dark:bg-navy-900 border-2 border-emerald-500/30 shadow-sm space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-emerald-500" />
+              <span>Upload Bank Receipt &amp; Link to Product Sale</span>
+            </h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Upload a transfer receipt screenshot or PDF to extract the transfer details. The receipt file is discarded immediately after reading (never saved in memory or cloud).
+            </p>
+          </div>
+          <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 flex items-center gap-1 self-start shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Zero-File Retention</span>
+          </span>
+        </div>
+
+        <input
+          type="file"
+          ref={receiptInputRef}
+          accept="image/*,.pdf,.txt"
+          onChange={handleUploadReceiptFile}
+          className="hidden"
+        />
+
+        {receiptSavedMsg && (
+          <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>{receiptSavedMsg}</span>
+          </div>
+        )}
+
+        {receiptError && (
+          <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+            <span>{receiptError}</span>
+          </div>
+        )}
+
+        {!extractedReceipt ? (
+          <button
+            type="button"
+            disabled={isScanningReceipt}
+            onClick={() => receiptInputRef.current?.click()}
+            className="w-full p-5 border-2 border-dashed border-emerald-400 dark:border-emerald-800 rounded-2xl bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors flex flex-col items-center justify-center gap-2 text-center disabled:opacity-60"
+          >
+            <div className="p-2.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400">
+              <Upload className="w-5 h-5" />
+            </div>
+            <span className="font-black text-xs text-slate-800 dark:text-slate-100">
+              {isScanningReceipt
+                ? 'Extracting text from receipt & wiping file...'
+                : 'Tap to Upload Bank Transfer Receipt (JPG, PNG, PDF)'}
+            </span>
+            <span className="text-[10px] text-slate-500">
+              Extracts Amount, Sender &amp; Reference locally • File deleted immediately after scan
+            </span>
+          </button>
+        ) : (
+          <form onSubmit={handleSaveReceiptToSales} className="space-y-4 text-xs animate-fadeIn">
+            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-300">
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>
+                  Text extracted{extractedReceipt.bankHint ? ` (${extractedReceipt.bankHint})` : ''} &amp; receipt file deleted from memory! Link product and quantity below:
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExtractedReceipt(null)}
+                className="text-rose-500 hover:underline font-bold flex items-center gap-1 shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Extracted Amount (₦) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={receiptAmountInput}
+                  onChange={(e) => setReceiptAmountInput(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-black"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Sender / Customer
+                </label>
+                <input
+                  type="text"
+                  value={receiptCustomerInput}
+                  onChange={(e) => setReceiptCustomerInput(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Transfer Reference
+                </label>
+                <input
+                  type="text"
+                  value={receiptRefInput}
+                  onChange={(e) => setReceiptRefInput(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Link Product Sold *
+                </label>
+                {catalog.length > 0 ? (
+                  <select
+                    value={linkedProductId}
+                    onChange={(e) => setLinkedProductId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-bold"
+                  >
+                    <option value="">-- Enter Custom Item Below --</option>
+                    {catalog.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.stockCount} in stock • {formatNaira(p.wholesalePrice)})
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+
+                {(!linkedProductId || catalog.length === 0) && (
+                  <input
+                    type="text"
+                    required={!linkedProductId}
+                    placeholder="Type product name sold..."
+                    value={linkedCustomProduct}
+                    onChange={(e) => setLinkedCustomProduct(e.target.value)}
+                    className={`w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white ${
+                      catalog.length > 0 ? 'mt-2' : ''
+                    }`}
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Quantity Sold *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={linkedQty}
+                  onChange={(e) => setLinkedQty(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-black"
+                />
+              </div>
+            </div>
+
+            {extractedReceipt.rawText && (
+              <details className="rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 p-2.5 text-[10px] text-slate-500">
+                <summary className="cursor-pointer font-bold">View Raw Extracted Receipt Text</summary>
+                <pre className="whitespace-pre-wrap font-mono mt-1.5 text-[10px]">
+                  {extractedReceipt.rawText}
+                </pre>
+              </details>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Confirm Product &amp; Save Transfer Sale to Logbook</span>
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Quick Entry Form */}

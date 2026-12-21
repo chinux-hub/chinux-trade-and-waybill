@@ -36,6 +36,9 @@ import { formatNaira, formatDateTime } from '@/lib/formatters';
 export default function SuperAdminPage() {
   // Security Authentication States
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [requireEmail, setRequireEmail] = useState(false);
+  const [portalKeyConfigured, setPortalKeyConfigured] = useState(false);
   const [passkeyInput, setPasskeyInput] = useState('');
   const [showPasskey, setShowPasskey] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -93,6 +96,8 @@ export default function SuperAdminPage() {
     fetch('/api/admin/auth')
       .then((res) => res.json())
       .then((data) => {
+        setRequireEmail(Boolean(data?.requireEmail));
+        setPortalKeyConfigured(Boolean(data?.portalKeyConfigured));
         if (data?.authenticated) {
           setIsAuthenticated(true);
           loadAdminData();
@@ -100,6 +105,27 @@ export default function SuperAdminPage() {
       })
       .catch(() => {});
   }, []);
+
+  // Auto-lock admin terminal after 15 minutes of inactivity
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let idleTimer: ReturnType<typeof setTimeout>;
+    const resetTimer = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        fetch('/api/admin/auth', { method: 'DELETE' }).catch(() => {});
+        setIsAuthenticated(false);
+        setPasskeyInput('');
+      }, 15 * 60 * 1000);
+    };
+    const events = ['mousedown', 'keydown', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      clearTimeout(idleTimer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [isAuthenticated]);
 
   const loadAdminData = () => {
     setPolicy(storage.getPolicy());
@@ -140,7 +166,10 @@ export default function SuperAdminPage() {
       const res = await fetch('/api/admin/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passkey: passkeyInput.trim() }),
+        body: JSON.stringify({
+          passkey: passkeyInput.trim(),
+          ...(requireEmail ? { email: emailInput.trim() } : {}),
+        }),
       });
 
       const data = await res.json();
@@ -263,6 +292,23 @@ export default function SuperAdminPage() {
           )}
 
           <form onSubmit={handleAuthenticate} className="space-y-4">
+            {requireEmail && (
+              <div className="text-left">
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  Authorized Founder Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  disabled={isLockedOut}
+                  placeholder="chinux.ng@gmail.com"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+            )}
+
             <div className="relative text-left">
               <label className="block text-[11px] font-bold text-slate-300 mb-1">
                 Master Security Passkey
@@ -347,6 +393,18 @@ export default function SuperAdminPage() {
           </div>
         </div>
       </div>
+
+      {/* Security Hardening Status Notice */}
+      {!portalKeyConfigured && (
+        <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-700/60 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <strong>Security Tip:</strong> Set <code className="px-1.5 py-0.5 rounded bg-black/50 text-amber-300">ADMIN_PORTAL_KEY</code> (and optional <code className="px-1.5 py-0.5 rounded bg-black/50 text-amber-300">ADMIN_EMAIL</code>) in Vercel Environment Variables. Once set, anyone visiting <code className="px-1 rounded bg-black/50">/admin</code> without <code className="px-1 rounded bg-black/50">?portal=YOUR_KEY</code> gets a 404 Not Found.
+          </div>
+          <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 shrink-0 self-start">
+            Idle Auto-Lock: 15m
+          </span>
+        </div>
+      )}
 
       {/* Platform Macro Usage Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">

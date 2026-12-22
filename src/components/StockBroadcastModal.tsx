@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Share2,
   X,
@@ -401,6 +402,9 @@ ${itemsList}
       const allProds = storage.getCatalog();
       setCatalog(allProds);
 
+      setSocialChannel('whatsapp');
+      setMode('status_slides');
+
       if (product) {
         setSelectedProductIds([product.id]);
         setActiveSlideIndex(0);
@@ -409,6 +413,8 @@ ${itemsList}
         const inStock = allProds.filter((p) => p.isAvailable && p.stockCount > 0);
         setSelectedProductIds(inStock.length > 0 ? inStock.map((p) => p.id) : allProds.map((p) => p.id));
         setActiveSlideIndex(0);
+      } else {
+        setSelectedProductIds([]);
       }
 
       // Auto-publish store snapshot to public registry so external visitors can see it
@@ -447,8 +453,6 @@ ${itemsList}
       });
     }
   }, [isOpen, product]);
-
-  if (!isOpen) return null;
 
   const isUnlocked = storage.isStockBroadcastUnlocked();
   const isApprentice = profile.activeRole === 'apprentice';
@@ -510,6 +514,9 @@ ${itemsList}
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, selectedProductIds.join(','), includePrice, profile.businessName, profile.phone, origin]);
+
+  // Keep hook order consistent across closed/open transitions
+  if (!isOpen || typeof document === 'undefined') return null;
 
   // Total slides = Selected products + 1 final slide (solely for the storefront link)
   const totalSlides = selectedProducts.length + 1;
@@ -887,21 +894,23 @@ ${items}
   const handleShareAllPhotosBatch = async () => {
     setIsSharingBatch(true);
     try {
-      const prodsWithImage = selectedProducts.filter((p) => !!p.imageUrl);
-      if (prodsWithImage.length === 0) {
-        alert('None of the selected products have photos. Please add photos to catalog items first.');
+      const prodsWithMedia = selectedProducts.filter((p) => !!(p.imageUrl || p.videoUrl));
+      if (prodsWithMedia.length === 0) {
+        alert('None of the selected products have photos or videos. Please add media to catalog items first.');
         setIsSharingBatch(false);
         return;
       }
 
       const files: File[] = [];
-      for (const p of prodsWithImage) {
-        const f = await urlToFile(p.imageUrl!, `${p.name.replace(/[^a-zA-Z0-9]/g, '_')}.jpg`);
+      for (const p of prodsWithMedia) {
+        const mediaSrc = p.imageUrl || p.videoUrl!;
+        const ext = !p.imageUrl && p.videoUrl ? 'mp4' : 'jpg';
+        const f = await urlToFile(mediaSrc, `${p.name.replace(/[^a-zA-Z0-9]/g, '_')}.${ext}`);
         if (f) files.push(f);
       }
 
       if (files.length === 0) {
-        alert('Could not prepare image files.');
+        alert('Could not prepare media files.');
         setIsSharingBatch(false);
         return;
       }
@@ -921,8 +930,10 @@ ${items}
           'Multi-photo direct sharing is supported on Android & iPhone Chrome/Safari. On this browser, you can post using the All-in-One Catalog Flyer or Slide Sequence.'
         );
       }
-    } catch (err) {
-      console.log('handleShareAllPhotosBatch error:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        console.log('handleShareAllPhotosBatch error:', err);
+      }
     }
     setIsSharingBatch(false);
   };
@@ -978,14 +989,16 @@ ${items}
   };
 
   const handleSharePhotoStatus = async (prod: CatalogProduct, caption: string) => {
-    if (!prod.imageUrl) {
+    const mediaSrc = prod.imageUrl || prod.videoUrl;
+    if (!mediaSrc) {
       handleSendToWhatsApp(caption);
       return;
     }
 
     setIsSharingPhoto(true);
     try {
-      const file = await urlToFile(prod.imageUrl, `${prod.name.replace(/[^a-zA-Z0-9]/g, '_')}.jpg`);
+      const ext = !prod.imageUrl && prod.videoUrl ? 'mp4' : 'jpg';
+      const file = await urlToFile(mediaSrc, `${prod.name.replace(/[^a-zA-Z0-9]/g, '_')}.${ext}`);
       if (file && typeof navigator !== 'undefined' && (navigator as any).canShare && (navigator as any).canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
@@ -995,8 +1008,12 @@ ${items}
         setIsSharingPhoto(false);
         return;
       }
-    } catch (err) {
-      console.log('Native image share fallback:', err);
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        setIsSharingPhoto(false);
+        return;
+      }
+      console.log('Native media share fallback:', err);
     }
     setIsSharingPhoto(false);
     handleSendToWhatsApp(caption);
@@ -1088,8 +1105,8 @@ Shop: ${profile.businessName}
     window.open(smsUrl, '_blank');
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F8F4EC] dark:bg-navy-950 w-full h-full min-h-screen animate-fadeIn overflow-hidden">
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex flex-col bg-[#F8F4EC] dark:bg-navy-950 w-full h-full min-h-screen animate-fadeIn overflow-hidden">
       {/* Full-Width Top Studio Header Bar */}
       <div className="w-full bg-white dark:bg-navy-900 border-b border-slate-200 dark:border-slate-800 shrink-0 px-4 sm:px-8 py-3.5 shadow-sm">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
@@ -2051,6 +2068,13 @@ Shop: ${profile.businessName}
                       alt={currentProduct.name}
                       className="w-full h-full object-cover"
                     />
+                  ) : currentProduct.videoUrl ? (
+                    <video
+                      src={currentProduct.videoUrl}
+                      className="w-full h-full object-cover"
+                      muted
+                      playsInline
+                    />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-slate-400">
                       <ImageIcon className="w-5 h-5" />
@@ -2090,9 +2114,9 @@ Shop: ${profile.businessName}
                 {currentSlideText}
               </pre>
 
-              {/* Upload Actions: Native Photo Status vs Text Link Status */}
+              {/* Upload Actions: Native Photo/Video Status vs Text Link Status */}
               <div className="space-y-2 pt-1">
-                {currentProduct.imageUrl ? (
+                {currentProduct.imageUrl || currentProduct.videoUrl ? (
                   <button
                     type="button"
                     disabled={isSharingPhoto}
@@ -2101,7 +2125,9 @@ Shop: ${profile.businessName}
                   >
                     <Camera className="w-4 h-4 text-emerald-200" />
                     <span>
-                      {isSharingPhoto ? 'Opening WhatsApp with Photo...' : `Post Photo Slide #${activeSlideIndex + 1} to WhatsApp Status`}
+                      {isSharingPhoto
+                        ? 'Opening WhatsApp...'
+                        : `Post ${!currentProduct.imageUrl && currentProduct.videoUrl ? 'Video' : 'Photo'} Slide #${activeSlideIndex + 1} to WhatsApp Status`}
                     </span>
                   </button>
                 ) : null}
@@ -2207,6 +2233,7 @@ Shop: ${profile.businessName}
       </div>
     </div>
   </div>
-  </div>
+  </div>,
+  document.body
   );
 }
